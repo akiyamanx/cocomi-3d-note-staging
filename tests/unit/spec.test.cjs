@@ -6,6 +6,7 @@ const path = require('path');
 const M = require('../../js/model.js');
 const W = require('../../js/wizard.js');
 const S = require('../../js/spec.js');
+const C = require('../../js/calc.js');
 const Z = require('../../js/zipper.js');
 const JSZip = require(path.resolve(__dirname, '../../vendor/jszip.min.js'));
 
@@ -68,7 +69,7 @@ test('spec.md: 必ず守る/AIに任せる/注意/お願い の各節', () => {
   const { md, json } = S.build(n, { version: 'v0.1.0-stg', now: '2026-12-05T11:30:00.000Z' });
   assert.match(md, /^# 部品仕様書: テスト部品/);
   assert.match(md, /2026\/12\/05 20:30（日本時間）/);
-  assert.match(md, /\| ① \| 45\.2mm \| 外側 \| photos\/p01_front_arrows\.png \| ノギス \|/);
+  assert.match(md, /\| ① \| 45\.2mm \| 外側 \| 未入力 \| photos\/p01_front_arrows\.png \| ノギス \| — \|/);
   assert.match(md, /\| ② \| 3\.4mm \| 穴径 \|/);
   assert.match(md, /## 3\. AIに任せる点\n- 寸法 ③ 深さ・厚み 3mm（参考値。変えてOK）/);
   assert.match(md, /M3 を直接ねじ込む下穴は直径2\.5〜2\.7mm/);
@@ -82,7 +83,7 @@ test('spec.md: 必ず守る/AIに任せる/注意/お願い の各節', () => {
   assert.match(md, /CadQueryでモデル化して、STEP と STL/);
   assert.match(md, /左右ペア（鏡うつし）の2つを作ってください/);
   assert.match(md, /photos\/p02_side\.png（横）→ 矢印入り: photos\/p02_side_arrows\.png \/ この写真の寸法: ③④/);
-  assert.strictEqual(json.schema_version, 1);
+  assert.strictEqual(json.schema_version, 2);
   assert.deepStrictEqual(json.must_keep, [1, 2, 4]);
   assert.deepStrictEqual(json.ai_free, [3]);
   assert.strictEqual(json.print.material, 'ABS');

@@ -14,15 +14,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="3D(お試し)">
-<link rel="stylesheet" href="css/app.css?v=0.1.0-stg">
-<link rel="stylesheet" href="opening.css?v=0.1.0-stg">
-<script src="js/profile.js?v=0.1.0-stg"></script>
-<script src="opening-scene.js?v=0.1.0-stg"></script>
-<script src="opening-audio.js?v=0.1.0-stg"></script>
-<script src="opening.js?v=0.1.0-stg"></script>
+<link rel="stylesheet" href="css/app.css?v=0.2.0-stg">
+<link rel="stylesheet" href="opening.css?v=0.2.0-stg">
+<script src="js/profile.js?v=0.2.0-stg"></script>
+<script src="opening-scene.js?v=0.2.0-stg"></script>
+<script src="opening-audio.js?v=0.2.0-stg"></script>
+<script src="opening.js?v=0.2.0-stg"></script>
 </head>
 <body>
-<script src="js/boot.js?v=0.1.0-stg"></script>
+<script src="js/boot.js?v=0.2.0-stg"></script>
 <main id="app">
 
 <!-- ホーム（ノート一覧） -->
@@ -67,9 +67,10 @@
     <input id="noteName" type="text" maxlength="120" class="note-name">
   </header>
   <nav class="steps" role="tablist" aria-label="進め方">
-    <button type="button" role="tab" id="tab-photos" data-tab="photos" aria-controls="panelPhotos">① 写真と寸法</button>
-    <button type="button" role="tab" id="tab-wizard" data-tab="wizard" aria-controls="panelWizard">② 質問に答える</button>
-    <button type="button" role="tab" id="tab-spec" data-tab="spec" aria-controls="panelSpec">③ 仕様書を渡す</button>
+    <button type="button" role="tab" id="tab-photos" data-tab="photos" aria-controls="panelPhotos"><span class="n">①</span><span class="t">写真と寸法</span></button>
+    <button type="button" role="tab" id="tab-wizard" data-tab="wizard" aria-controls="panelWizard"><span class="n">②</span><span class="t">質問に答える</span></button>
+    <button type="button" role="tab" id="tab-calc" data-tab="calc" aria-controls="panelCalc"><span class="n">③</span><span class="t">お試し計算</span></button>
+    <button type="button" role="tab" id="tab-spec" data-tab="spec" aria-controls="panelSpec"><span class="n">④</span><span class="t">仕様書を渡す</span></button>
   </nav>
 
   <div id="panelPhotos" role="tabpanel" aria-labelledby="tab-photos" class="panel">
@@ -93,6 +94,7 @@
       <h3 id="wzTitle" class="wz-title" tabindex="-1"></h3>
       <p id="wzHelp" class="hint"></p>
       <div id="wzChoices" class="choices" role="group"></div>
+      <div id="wzExtra" class="wz-extra" hidden></div>
       <button type="button" id="wzUnknown" class="btn unknown" aria-pressed="false">🤔 わからない・AIに任せる</button>
       <div id="wzTextWrap" class="field">
         <label for="wzText" id="wzTextLabel" class="lbl">メモ（自由に）</label>
@@ -109,6 +111,10 @@
     </div>
     <h3 class="sec-title">答えた内容（押すとその質問へ）</h3>
     <ol id="wzSummary" class="wz-summary"></ol>
+  </div>
+
+  <div id="panelCalc" role="tabpanel" aria-labelledby="tab-calc" class="panel" hidden>
+    <div id="calcHost"></div>
   </div>
 
   <div id="panelSpec" role="tabpanel" aria-labelledby="tab-spec" class="panel" hidden>
@@ -166,7 +172,13 @@
         <label class="opt"><input type="radio" name="prio" value="ai"> 🔵 AIに任せる（目安）</label>
       </div>
     </fieldset>
+    <div class="field" id="dsReasonWrap"><label for="dsReason" class="lbl">なぜこの寸法を守る？</label><select id="dsReason"></select>
+      <p class="hint">理由があると、設計部長が「変えてよい寸法」を見分けられます。</p></div>
     <div class="field"><label for="dsTool" class="lbl">測った道具</label><select id="dsTool"></select></div>
+    <div class="field"><label for="dsSpread" class="lbl">3回測った差（わかれば）</label>
+      <div class="row"><input id="dsSpread" type="text" inputmode="decimal" placeholder="例: 0.05" maxlength="8"><span class="unit">mm</span></div>
+      <p id="dsSpreadErr" class="err" role="alert"></p>
+      <p class="hint">同じ所を3回測って、いちばん大きい値と小さい値の差。</p></div>
     <div class="field"><label for="dsMemo" class="lbl">メモ</label><textarea id="dsMemo" rows="2" maxlength="500" placeholder="例: サーボの取付穴の中心から中心"></textarea></div>
     <div class="row between">
       <button type="button" class="btn danger" id="dsDelete">この矢印を消す</button>
@@ -178,13 +190,16 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </main>
 <script src="vendor/jszip.min.js?v=3.10.2"></script>
-<script src="js/model.js?v=0.1.0-stg"></script>
-<script src="js/wizard.js?v=0.1.0-stg"></script>
-<script src="js/spec.js?v=0.1.0-stg"></script>
-<script src="js/zipper.js?v=0.1.0-stg"></script>
-<script src="js/db.js?v=0.1.0-stg"></script>
-<script src="js/draw.js?v=0.1.0-stg"></script>
-<script src="js/editor.js?v=0.1.0-stg"></script>
-<script src="js/app.js?v=0.1.0-stg"></script>
+<script src="js/sources.js?v=0.2.0-stg"></script>
+<script src="js/calc.js?v=0.2.0-stg"></script>
+<script src="js/model.js?v=0.2.0-stg"></script>
+<script src="js/wizard.js?v=0.2.0-stg"></script>
+<script src="js/spec.js?v=0.2.0-stg"></script>
+<script src="js/zipper.js?v=0.2.0-stg"></script>
+<script src="js/db.js?v=0.2.0-stg"></script>
+<script src="js/draw.js?v=0.2.0-stg"></script>
+<script src="js/editor.js?v=0.2.0-stg"></script>
+<script src="js/calcview.js?v=0.2.0-stg"></script>
+<script src="js/app.js?v=0.2.0-stg"></script>
 </body>
 </html>

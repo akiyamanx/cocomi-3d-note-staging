@@ -4,6 +4,7 @@
 (function () {
   var P = window.C3DProfile, M = window.C3DModel, W = window.C3DWizard, S = window.C3DSpec;
   var Z = window.C3DZipper, DB = window.C3DDB, DR = window.C3DDraw, ED = window.C3DEditor;
+  var C = window.C3DCalc, CV = window.C3DCalcView;
   var MAX_SIDE = 3000;
   var st = { note: null, tab: 'photos', urls: [], imgs: {}, saveT: 0, sheetDim: null, sheetNew: false, lastTool: 'caliper', busy: false };
 
@@ -125,7 +126,7 @@
 
   // ---------- 画面の切り替え（#note/<id>/<tab>） ----------
   function route() {
-    var m = /^#note\/([^/]+)(?:\/(photos|wizard|spec))?$/.exec(location.hash || '');
+    var m = /^#note\/([^/]+)(?:\/(photos|wizard|calc|spec))?$/.exec(location.hash || '');
     if (!m) {
       flush(); st.note = null; ED.close(); dropImgCache(); closeSheet();
       showScreen('screenHome'); renderHome();
@@ -136,6 +137,7 @@
     var p = st.note && st.note.id === id ? Promise.resolve(st.note) : flush().then(function () { dropImgCache(); return DB.getNote(id); });
     p.then(function (n) {
       if (!n) { toast('ノートが見つかりません'); location.hash = ''; return; }
+      if (n !== st.note) n = M.migrateNote(n); // schema 1 のノートに、計算・理由の欄を足す（保存は直したときだけ）
       st.note = n;
       ED.close(); closeSheet();
       showScreen('screenNote');
@@ -145,14 +147,16 @@
   }
   function setTab(tab) {
     st.tab = tab;
-    ['photos', 'wizard', 'spec'].forEach(function (t) {
+    ['photos', 'wizard', 'calc', 'spec'].forEach(function (t) {
       var b = $('tab-' + t); b.setAttribute('aria-selected', String(t === tab)); b.tabIndex = t === tab ? 0 : -1;
     });
     $('panelPhotos').hidden = tab !== 'photos';
     $('panelWizard').hidden = tab !== 'wizard';
+    $('panelCalc').hidden = tab !== 'calc';
     $('panelSpec').hidden = tab !== 'spec';
     if (tab === 'photos') renderPhotos();
     if (tab === 'wizard') renderWizard();
+    if (tab === 'calc') renderCalc();
     if (tab === 'spec') renderSpec();
   }
   function goTab(tab) { if (st.note) location.hash = '#note/' + encodeURIComponent(st.note.id) + '/' + tab; window.scrollTo(0, 0); }
@@ -207,7 +211,8 @@
       var top = el('div', null, M.formatMm(d.value) + ' ' + M.dimKindLabel(d.kind) + '（' + (x.photoIndex + 1) + '枚目・' + M.photoLabelShort(x.photo.label) + '）');
       top.appendChild(el('span', 'tag' + (d.priority === 'ai' ? ' ai' : ''), d.priority === 'ai' ? 'AIに任せる' : '必ず守る'));
       mid.appendChild(top);
-      if (d.memo || d.tool) mid.appendChild(el('div', 'd-memo', M.toolLabel(d.tool) + (d.memo ? '・' + d.memo : '')));
+      if (d.priority !== 'ai' && d.reason) mid.appendChild(el('div', 'd-memo', '守る理由: ' + M.reasonLabel(d.reason)));
+      if (d.memo || d.tool) mid.appendChild(el('div', 'd-memo', M.toolLabel(d.tool) + (d.spread != null ? '・3回の差 ' + d.spread + 'mm' : '') + (d.memo ? '・' + d.memo : '')));
       row.appendChild(mid);
       var b = el('button', 'btn', '直す'); b.type = 'button';
       b.setAttribute('aria-label', '寸法' + M.circled(d.no) + 'を直す');
@@ -247,6 +252,9 @@
       var lab = el('label', 'opt'); var inp = el('input'); inp.type = 'radio'; inp.name = 'kind'; inp.value = o[0];
       lab.appendChild(inp); lab.appendChild(document.createTextNode(' ' + o[1])); k.appendChild(lab);
     });
+    var rs = $('dsReason'); rs.textContent = '';
+    var r0 = el('option', null, '（選ばない）'); r0.value = ''; rs.appendChild(r0);
+    M.DIM_REASONS.forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; rs.appendChild(op); });
     var t = $('dsTool'); t.textContent = '';
     M.TOOLS.forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; t.appendChild(op); });
   }
@@ -259,10 +267,13 @@
     $('dsErr').textContent = '';
     radio('kind', d.kind); radio('prio', d.priority);
     $('dsTool').value = d.tool; $('dsMemo').value = d.memo || '';
+    $('dsReason').value = d.reason || ''; $('dsSpread').value = d.spread == null ? '' : String(d.spread); $('dsSpreadErr').textContent = '';
+    syncReasonWrap();
     $('dsDelete').textContent = isNew ? 'この矢印を取り消す' : 'この矢印を消す';
     $('dimSheet').hidden = false;
     setTimeout(function () { var v = $('dsValue'); v.focus(); try { v.select(); } catch (e) { /* 無視 */ } }, 30);
   }
+  function syncReasonWrap() { $('dsReasonWrap').hidden = radioVal('prio') === 'ai'; }
   function closeSheet() { $('dimSheet').hidden = true; st.sheetDim = null; }
   function saveSheet(ev) {
     if (ev) ev.preventDefault();
@@ -270,10 +281,14 @@
     var raw = $('dsValue').value;
     var v = M.parseMm(raw);
     if (Number.isNaN(v)) { $('dsErr').textContent = '数字で入れてね（例: 12.5）。0より大きく5000mm以下。'; $('dsValue').focus(); return; }
+    var sp = C.parseNum($('dsSpread').value, { min: 0, max: 99.99 });
+    if (Number.isNaN(sp)) { $('dsSpreadErr').textContent = '差は0以上の数字で入れてね（例: 0.05）。わからなければ空でOK。'; $('dsSpread').focus(); return; }
     d.value = v;
     d.kind = radioVal('kind') || 'outer';
     d.priority = radioVal('prio') === 'ai' ? 'ai' : 'must';
     d.tool = $('dsTool').value; st.lastTool = d.tool;
+    d.reason = d.priority === 'must' ? $('dsReason').value : (d.reason || '');
+    d.spread = sp;
     d.memo = $('dsMemo').value.slice(0, 500);
     closeSheet(); touch(); flush();
     ED.deselect(); ED.redraw();
@@ -323,6 +338,9 @@
       box.appendChild(b);
     });
     box.hidden = !(q.choices && q.choices.length);
+    var ex = $('wzExtra'); ex.textContent = '';
+    ex.hidden = q.id !== 'material';
+    if (q.id === 'material') ex.appendChild(CV.materialTable());
     $('wzUnknown').setAttribute('aria-pressed', String(!!a.unknown));
     $('wzTextWrap').hidden = q.allowText === false;
     $('wzTextLabel').textContent = q.textLabel || 'メモ（自由に）';
@@ -369,7 +387,13 @@
     var t = $('panelWizard'); if (t.scrollIntoView) t.scrollIntoView({ block: 'start' });
   }
 
-  // ---------- ③ 仕様書 ----------
+  // ---------- ③ 計算（お試し） ----------
+  function renderCalc() {
+    CV.render($('calcHost'), st.note, touch);
+    on('cvNext', 'click', function () { flush(); goTab('spec'); });
+  }
+
+  // ---------- ④ 仕様書 ----------
   function renderSpec() {
     var out = S.build(st.note, { version: P.version });
     $('specPreview').textContent = out.md;
@@ -529,8 +553,8 @@
     document.querySelectorAll('.steps [data-tab]').forEach(function (b) {
       b.addEventListener('click', function () { goTab(b.getAttribute('data-tab')); });
       b.addEventListener('keydown', function (e) {
-        var tabs = ['photos', 'wizard', 'spec']; var i = tabs.indexOf(st.tab);
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); var t = tabs[(i + (e.key === 'ArrowRight' ? 1 : 2)) % 3]; goTab(t); setTimeout(function () { $('tab-' + t).focus(); }, 50); }
+        var tabs = ['photos', 'wizard', 'calc', 'spec']; var i = tabs.indexOf(st.tab);
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); var t = tabs[(i + (e.key === 'ArrowRight' ? 1 : 3)) % 4]; goTab(t); setTimeout(function () { $('tab-' + t).focus(); }, 50); }
       });
     });
     document.querySelectorAll('[data-goto]').forEach(function (b) { b.addEventListener('click', function () { goTab(b.getAttribute('data-goto')); }); });
@@ -543,6 +567,7 @@
     on('edZoomOut', 'click', function () { ED.zoomBy(1 / 1.4); });
     on('edFit', 'click', function () { ED.fitView(); });
     on('dimForm', 'submit', saveSheet);
+    on('dsPrio', 'change', syncReasonWrap);
     on('dsDelete', 'click', deleteSheetDim);
     on('dimSheet', 'click', function (e) { if (e.target === $('dimSheet')) saveSheet(); });
     document.addEventListener('keydown', function (e) {

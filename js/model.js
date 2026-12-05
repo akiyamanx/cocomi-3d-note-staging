@@ -2,10 +2,11 @@
 // 次段階（試し刷り記録・版履歴）の入れ物 prints / revisions も今のうちに用意しておく（画面はまだ無い）。
 'use strict';
 (function (root, factory) {
-  var m = factory();
+  var m = factory(root.C3DCalc || (typeof require === 'function' ? require('./calc.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = m; else root.C3DModel = m;
-})(typeof window !== 'undefined' ? window : this, function () {
-  var SCHEMA_VERSION = 1;
+})(typeof window !== 'undefined' ? window : this, function (C) {
+  // schema 2: 計算(calc)・寸法の理由(reason)とばらつき(spread)を追加。schema 1 のノートはそのまま読めて、開くと自動で足される。
+  var SCHEMA_VERSION = 2;
 
   var PHOTO_LABELS = [
     ['front', '正面'], ['side', '横'], ['top', '上'], ['mate', '相手部品'],
@@ -18,6 +19,10 @@
     ['hole', '穴の直径', '穴径'],
     ['depth', '深さ・高さ・厚み', '深さ・厚み'],
     ['pitch', '中心から中心（穴と穴の間など）', '中心間']
+  ];
+  // 「必ず守る」寸法の理由（なぜその数字？）
+  var DIM_REASONS = [
+    ['mate', '相手の部品に合わせる'], ['range', '動く範囲のため'], ['look', '見た目のため'], ['none', 'なんとなく（理由はない）']
   ];
   var TOOLS = [
     ['caliper', 'ノギス'], ['ruler', '定規'], ['tape', 'メジャー'],
@@ -32,6 +37,7 @@
   function photoLabelShort(v) { var s = photoLabel(v); return s.replace(/（.*$/, ''); }
   function dimKindLabel(v) { return lookup(DIM_KINDS, v, 2) || '未指定'; }
   function toolLabel(v) { return lookup(TOOLS, v) || '未指定'; }
+  function reasonLabel(v) { return lookup(DIM_REASONS, v) || '未入力'; }
 
   function uid(prefix) {
     var r = '';
@@ -63,6 +69,7 @@
       photos: [],
       answers: {},
       wizardPos: 0,
+      calc: C ? C.defaultCalc() : {},   // 計算（お試し）の入力。結果は保存せず、開くたびに計算し直す
       prints: [],     // 次段階: 試し刷り記録 [{id,date,material,nozzle,orientation,result,fit,memo,photoIds}]
       revisions: []   // 次段階: 版履歴 [{id,version,date,summary,specJson}]
     };
@@ -92,6 +99,8 @@
       kind: 'outer',
       priority: 'must',     // 'must' = 必ず守る / 'ai' = AIに任せる
       tool: 'caliper',
+      reason: '',           // 'mate' | 'range' | 'look' | 'none' | ''（未入力）。「必ず守る」のときだけ聞く
+      spread: null,         // 3回測った最大−最小(mm)。未入力は null
       memo: ''
     };
   }
@@ -164,6 +173,8 @@
           kind: oneOf(d.kind, DIM_KINDS, 'outer'),
           priority: d.priority === 'ai' ? 'ai' : 'must',
           tool: oneOf(d.tool, TOOLS, 'other'),
+          reason: oneOf(d.reason, DIM_REASONS, ''),
+          spread: (function (sp) { return sp !== null && sp !== undefined && num(sp, null) !== null && num(sp, null) >= 0 && num(sp, null) < 100 ? num(sp, null) : null; })(d.spread),
           memo: clampStr(d.memo, 500)
         };
       });
@@ -185,17 +196,34 @@
         };
       });
     }
+    n.calc = C ? C.sanitizeCalc(raw.calc) : {};
     n.prints = Array.isArray(raw.prints) ? raw.prints.slice(0, 500) : [];
     n.revisions = Array.isArray(raw.revisions) ? raw.revisions.slice(0, 200) : [];
     return n;
   }
 
+  // 開いたノートを今の形にそろえる（古いノートに足りない項目を足すだけ。消さない）
+  function migrateNote(n) {
+    if (!n || typeof n !== 'object') return n;
+    if (C) n.calc = C.sanitizeCalc(n.calc);
+    (n.photos || []).forEach(function (p) {
+      (p.dims || []).forEach(function (d) {
+        if (d.reason === undefined) d.reason = '';
+        if (d.spread === undefined) d.spread = null;
+      });
+    });
+    if (!Array.isArray(n.prints)) n.prints = [];
+    if (!Array.isArray(n.revisions)) n.revisions = [];
+    if (!(Number(n.schema_version) >= SCHEMA_VERSION)) n.schema_version = SCHEMA_VERSION;
+    return n;
+  }
+
   return {
     SCHEMA_VERSION: SCHEMA_VERSION,
-    PHOTO_LABELS: PHOTO_LABELS, DIM_KINDS: DIM_KINDS, TOOLS: TOOLS,
-    photoLabel: photoLabel, photoLabelShort: photoLabelShort, dimKindLabel: dimKindLabel, toolLabel: toolLabel,
+    PHOTO_LABELS: PHOTO_LABELS, DIM_KINDS: DIM_KINDS, TOOLS: TOOLS, DIM_REASONS: DIM_REASONS,
+    photoLabel: photoLabel, photoLabelShort: photoLabelShort, dimKindLabel: dimKindLabel, toolLabel: toolLabel, reasonLabel: reasonLabel,
     uid: uid, circled: circled, newNote: newNote, newPhoto: newPhoto, newDim: newDim,
     allDims: allDims, findDimByNo: findDimByNo, formatMm: formatMm, parseMm: parseMm,
-    normalizeNote: normalizeNote
+    normalizeNote: normalizeNote, migrateNote: migrateNote
   };
 });
