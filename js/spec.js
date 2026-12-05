@@ -1,0 +1,301 @@
+// COCOMI3D設計ノート - 仕様書づくり（spec.md と spec.json）。画面に依存しない純粋な関数だけ。
+// 「注意」は設計部長のノウハウ（穴は小さく出る・ABSは縮む・積層方向の強さ など）を答えに応じて自動で付ける。
+'use strict';
+(function (root, factory) {
+  var m = factory(root.C3DModel || (typeof require === 'function' ? require('./model.js') : null),
+    root.C3DWizard || (typeof require === 'function' ? require('./wizard.js') : null));
+  if (typeof module === 'object' && module.exports) module.exports = m; else root.C3DSpec = m;
+})(typeof window !== 'undefined' ? window : this, function (M, W) {
+  var SPEC_SCHEMA_VERSION = 1;
+
+  // ネジの目安（mm）: 通し穴 / プラに直接ねじ込む下穴 / ナット二面幅
+  var SCREW = {
+    'M2': { through: '2.3〜2.4', tap: '1.6〜1.8', nutAF: 4.0 },
+    'M2.5': { through: '2.8〜2.9', tap: '2.1〜2.2', nutAF: 5.0 },
+    'M3': { through: '3.3〜3.4', tap: '2.5〜2.7', nutAF: 5.5 },
+    'M4': { through: '4.4〜4.5', tap: '3.3〜3.5', nutAF: 7.0 }
+  };
+
+  function ans(note, id) { return (note.answers || {})[id]; }
+  function has(note, id, v) { return W.has(note.answers || {}, id, v); }
+  function cell(s) { return String(s == null ? '' : s).replace(/\r?\n/g, ' ').replace(/\|/g, '／').trim(); }
+  function line(s) { return String(s == null ? '' : s).replace(/\r?\n/g, ' ').trim(); }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function photoExt(mime) { return mime === 'image/png' ? 'png' : (mime === 'image/webp' ? 'webp' : 'jpg'); }
+  function photoFiles(note) {
+    return (note.photos || []).map(function (p, i) {
+      var base = 'p' + pad2(i + 1) + '_' + p.label;
+      return { photo: p, index: i + 1, base: base,
+        file: 'photos/' + base + '.' + photoExt(p.mime), annotated: 'photos/' + base + '_arrows.png' };
+    });
+  }
+  function filesById(note) {
+    var m = {};
+    photoFiles(note).forEach(function (f) { m[f.photo.id] = f; });
+    return m;
+  }
+
+  function jstString(iso) {
+    try {
+      var d = new Date(iso);
+      return new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(d) + '（日本時間）';
+    } catch (e) { return String(iso); }
+  }
+
+  function dimShort(d) {
+    return M.circled(d.no) + '（' + M.dimKindLabel(d.kind) + ' ' + M.formatMm(d.value) + '）';
+  }
+
+  function cautions(note) {
+    var out = [];
+    function add(id, text) { out.push({ id: id, text: text }); }
+    var dims = M.allDims(note).map(function (x) { return x.dim; });
+    var holes = dims.filter(function (d) { return d.kind === 'hole' || d.kind === 'inner'; });
+    var outers = dims.filter(function (d) { return d.kind === 'outer'; });
+    var tol = 'プリンターの誤差は±0.1〜0.2mmくらい。穴・内側は小さめに、外形・外側は大きめに仕上がりやすいので、穴やはめる所は補正を入れてください（穴は+0.2〜0.3mmが目安。最終は試し刷りで合わせる）。';
+    if (holes.length) tol += ' 対象になりそうな寸法: ' + holes.map(dimShort).join('、') + '。';
+    if (outers.length) tol += ' 外側の寸法 ' + outers.map(function (d) { return M.circled(d.no); }).join('') + ' は少し大きく出る前提で。';
+    add('tolerance', tol);
+    add('measure', '寸法は人が実物を測った値です。外側／内側／穴径／深さ／中心間のどれかは表の「種類」で、どこからどこまでかは矢印入りの写真（*_arrows.png）で確認してください。');
+
+    var noVal = dims.filter(function (d) { return d.value == null; });
+    if (noVal.length) add('missing', '数値が未入力の寸法があります: ' + noVal.map(function (d) { return M.circled(d.no); }).join('') + '。写真から推測せず、必要なら質問で返してください。');
+    var rough = dims.filter(function (d) { return d.priority === 'must' && d.value != null && ['ruler', 'tape', 'guess', 'other'].indexOf(d.tool) >= 0; });
+    if (rough.length) add('rough', '「必ず守る」のに定規・目分量などで測った寸法があります: ' + rough.map(function (d) { return M.circled(d.no) + '（' + M.toolLabel(d.tool) + '）'; }).join('、') + '。誤差が大きいかもしれないので、合わない場合はノギスで測り直します。');
+    if (!dims.some(function (d) { return d.priority === 'must'; })) add('nomust', '「必ず守る寸法」がまだありません。相手の部品に合わせる寸法（穴の位置・はまる幅など）は、実物を測って入れるのがおすすめです。');
+
+    var screw = ans(note, 'screw');
+    var size = screw && !screw.unknown && typeof screw.choice === 'string' ? screw.choice : '';
+    var sc = SCREW[size];
+    if (has(note, 'fix', 'screw')) {
+      var t = 'ネジ穴: ';
+      if (sc) {
+        if (has(note, 'screwHole', 'through')) t += size + ' の通し穴は直径' + sc.through + 'mmが目安。';
+        else if (has(note, 'screwHole', 'tap')) t += size + ' を直接ねじ込む下穴は直径' + sc.tap + 'mmが目安。ネジ山がかかる深さ（ネジ径の2倍以上）と、周りの肉厚を確保してください。';
+        else if (has(note, 'screwHole', 'insert')) t += size + ' のインサートナット用の穴は、使うインサートの説明書の下穴径に合わせてください。';
+        else t += size + ' の通し穴は' + sc.through + 'mm、直接ねじ込む下穴は' + sc.tap + 'mmが目安。';
+      } else {
+        t += 'ネジの太さが未定です。相手の穴の寸法から決めて、使ったネジ径を書いてください。';
+      }
+      t += '（どれも目安。試し刷りで確認）';
+      if (screw && screw.dims && screw.dims.length) t += ' ネジが入る穴: ' + screw.dims.map(M.circled).join('') + '。';
+      add('screw', t);
+    }
+    if (has(note, 'fix', 'nut')) {
+      var nt = 'ナットの埋め込み: 六角穴は';
+      nt += sc ? (' ' + size + ' ナット（二面幅' + sc.nutAF + 'mm）なら二面幅' + (sc.nutAF + 0.2).toFixed(1) + '〜' + (sc.nutAF + 0.4).toFixed(1) + 'mm') : 'ナットの二面幅+0.2〜0.4mm';
+      nt += 'が目安。ナットを入れる向き（横から差す／上から落とす）と、途中で一時停止して入れるかどうかも提案してください。';
+      add('nut', nt);
+    }
+
+    var mat = ans(note, 'material');
+    var m = mat && !mat.unknown ? mat.choice : '';
+    if (m === 'ABS') add('abs', 'ABSは冷えると縮み、角が反りやすい。大きな平面や長い部品は反り対策（ブリム・角の丸め・エンクロージャ）を考えて、はめる寸法は縮みも見込んでください。');
+    if (m === 'PETG') add('petg', 'PETGは糸を引きやすく、はめる所が少しきつく出がち。すき間はPLAより少し多めに。');
+    if (m === 'PLA') add('pla', 'PLAは熱に弱く、車の中や直射日光・モーターの近くでは変形することがあります。');
+
+    var force = ans(note, 'force');
+    var strong = has(note, 'force', 'pull') || has(note, 'force', 'weight') || has(note, 'force', 'impact');
+    if (strong || W.isAnswered(ans(note, 'forceDetail'))) {
+      var ft = '力がかかる部品です。3D印刷は層と層の間（積層方向）に引っ張ると割れやすいので、力の向きに層が沿うように刷る向きを決め、外周の壁を3〜4周以上・角に丸みを付けてください。';
+      var fd = ans(note, 'forceDetail');
+      if (fd && W.isAnswered(fd)) ft += ' 力の向き・大きさ: ' + W.answerText(W.byId('forceDetail'), fd, M.circled) + '。';
+      add('force', ft);
+    }
+    if (has(note, 'attach', 'wire') || has(note, 'force', 'pull')) add('wire', 'ワイヤー・糸が通る穴や角は丸く（R0.5mm以上）して、引っ張ったときに削れたり切れたりしないようにしてください。');
+
+    var moving = has(note, 'move', 'rotate') || has(note, 'move', 'slide') || has(note, 'move', 'bend');
+    if (moving) {
+      var mt = '動く部品です。動く範囲の両端（例: 0°と90°）で隣の部品と当たらないか確認し、動く所のすき間は0.3〜0.5mmが目安です。';
+      var rg = ans(note, 'range');
+      if (rg && W.isAnswered(rg)) mt += ' 動く範囲: ' + W.answerText(W.byId('range'), rg, M.circled) + '。';
+      add('move', mt);
+    }
+    if (has(note, 'move', 'bend')) add('bend', 'しなる部品は、しなる方向と積層の向きが大事です（層をまたいで曲げると折れやすい）。PETGの方がPLAより折れにくいです。');
+
+    var fit = ans(note, 'fit');
+    if (fit && !fit.unknown && fit.choice) {
+      var fv = { tight: 'きつめ: 片側0.05〜0.1mm', normal: '普通: 片側0.15〜0.2mm', loose: 'ゆるめ・よく回る: 片側0.25〜0.4mm' }[fit.choice];
+      if (fv) add('fit', 'はめあいのすき間の目安 → ' + fv + '（材料とプリンターのくせで変わるので、試し刷りで調整）。' + (fit.dims && fit.dims.length ? ' はめる場所: ' + fit.dims.map(M.circled).join('') + '。' : ''));
+    }
+    var cl = ans(note, 'clearance');
+    if (cl && W.isAnswered(cl) && !cl.unknown) add('clearance', '隣の部品とのすき間: ' + W.answerText(W.byId('clearance'), cl, M.circled) + '。');
+
+    add('support', '45°より寝た張り出し（オーバーハング）や横向きの穴はサポートが要りやすい。サポートを付けた面は荒れるので、はめる面・見える面に付かない向きを優先し、横向きの穴は上をとがらせる（ティアドロップ形）と支え無しで刷りやすいです。');
+    var nz = ans(note, 'nozzle');
+    var nzv = nz && !nz.unknown ? nz.choice : '';
+    if (nzv === '0.8') add('nozzle', '0.8mmノズルは細かい形が苦手です。壁は2.4mm以上、直径2mm以下の小さな穴や細い文字は潰れやすいので、穴は後からドリルで仕上げる前提も検討してください。');
+    else add('wall', '壁の厚さはノズル径の3倍以上が目安（0.4mmノズルなら1.2mm以上、ネジ周りは2mm以上）。');
+    if (has(note, 'qty', 'pair')) add('pair', '左右ペアは鏡うつしの形です。左右を取り違えないよう、ファイル名に L / R を付けてください。');
+    return out;
+  }
+
+  function requests(note) {
+    var r = [
+      'CadQueryでモデル化して、STEP と STL を出してください（ファイル名に版 例: _v1 を付ける）。',
+      'まずは「たたき台」でOKです。「必ず守る寸法」は変えず、「AIに任せる点」は案とその理由を添えてください。',
+      '刷る向きとサポートの有無を提案してください（力の向き・はめる面・見た目も考えて）。',
+      '穴やはめあいに入れた補正値を書いてください（試し刷りで調整するため）。',
+      'わからない点や矛盾があれば、作る前に質問で返してください。'
+    ];
+    if (has(note, 'qty', 'pair')) r.push('左右ペア（鏡うつし）の2つを作ってください。');
+    return r;
+  }
+
+  function visibleAnswered(note) {
+    return W.visibleQuestions(note.answers || {}).map(function (q) { return { q: q, a: ans(note, q.id) }; });
+  }
+
+  function aiItems(note) {
+    var items = [];
+    M.allDims(note).forEach(function (x) {
+      var d = x.dim;
+      if (d.priority === 'ai') items.push('寸法 ' + M.circled(d.no) + ' ' + M.dimKindLabel(d.kind) + ' ' + M.formatMm(d.value) + '（参考値。変えてOK）' + (d.memo ? ' — ' + line(d.memo) : ''));
+    });
+    visibleAnswered(note).forEach(function (x) {
+      if (!x.a || !W.isAnswered(x.a)) items.push(x.q.title.replace(/（いくつでも）/, '') + ' → 未回答（おまかせ）');
+      else if (x.a.unknown) items.push(x.q.title.replace(/（いくつでも）/, '') + ' → わからない・AIに任せる' + (x.a.text ? '（メモ: ' + line(x.a.text) + '）' : ''));
+    });
+    items.push('上に書いていない形や寸法（肉厚、角の丸み、補強のリブ、肉抜きなど）');
+    return items;
+  }
+
+  function buildJson(note, opts) {
+    opts = opts || {};
+    var files = filesById(note);
+    var answers = {};
+    visibleAnswered(note).forEach(function (x) {
+      var a = x.a || null;
+      answers[x.q.id] = {
+        question: x.q.title,
+        answered: W.isAnswered(a),
+        unknown: !!(a && a.unknown),
+        choice: a ? a.choice : null,
+        choice_labels: a && a.choice != null ? (Array.isArray(a.choice) ? a.choice : [a.choice]).map(function (v) { return W.choiceLabel(x.q, v); }) : [],
+        text: a ? (a.text || '') : '',
+        dims: a ? (a.dims || []) : [],
+        display: W.answerText(x.q, a, M.circled)
+      };
+    });
+    var dims = M.allDims(note).map(function (x) {
+      var d = x.dim, p = x.photo, f = files[p.id];
+      var w = p.width || 1, h = p.height || 1;
+      return {
+        no: d.no, label: M.circled(d.no), value_mm: d.value, kind: d.kind, kind_label: M.dimKindLabel(d.kind),
+        priority: d.priority, priority_label: d.priority === 'must' ? '必ず守る' : 'AIに任せる',
+        tool: d.tool, tool_label: M.toolLabel(d.tool), memo: d.memo || '',
+        photo: { index: f.index, file: f.file, annotated_file: f.annotated, label: p.label },
+        line_px: { x1: Math.round(d.x1), y1: Math.round(d.y1), x2: Math.round(d.x2), y2: Math.round(d.y2) },
+        line_rel: { x1: +(d.x1 / w).toFixed(4), y1: +(d.y1 / h).toFixed(4), x2: +(d.x2 / w).toFixed(4), y2: +(d.y2 / h).toFixed(4) }
+      };
+    });
+    function choice1(id) { var a = ans(note, id); return a && !a.unknown && a.choice != null ? a.choice : null; }
+    return {
+      schema: 'cocomi3d-spec',
+      schema_version: SPEC_SCHEMA_VERSION,
+      generator: { app: 'COCOMI3D設計ノート', version: opts.version || '' },
+      created_at: opts.now || new Date().toISOString(),
+      note_id: note.id,
+      part: { name: note.name },
+      units: 'mm',
+      answers: answers,
+      dimensions: dims,
+      must_keep: dims.filter(function (d) { return d.priority === 'must'; }).map(function (d) { return d.no; }),
+      ai_free: dims.filter(function (d) { return d.priority === 'ai'; }).map(function (d) { return d.no; }),
+      print: {
+        printer: 'Bambu Lab P2S',
+        material: choice1('material'),
+        nozzle_mm: choice1('nozzle') ? Number(choice1('nozzle')) : null,
+        quantity: choice1('qty'),
+        size_limit: ans(note, 'sizeLimit') ? (ans(note, 'sizeLimit').text || choice1('sizeLimit')) : null,
+        wishes: choice1('wishes') || []
+      },
+      cautions: cautions(note),
+      requests: requests(note),
+      ai_items: aiItems(note),
+      photos: photoFiles(note).map(function (f) {
+        return { index: f.index, file: f.file, annotated_file: f.annotated, label: f.photo.label, label_text: M.photoLabel(f.photo.label),
+          caption: f.photo.caption || '', width: f.photo.width, height: f.photo.height,
+          dims: (f.photo.dims || []).map(function (d) { return d.no; }).sort(function (a, b) { return a - b; }) };
+      }),
+      future: { prints: note.prints || [], revisions: note.revisions || [] }
+    };
+  }
+
+  function buildMarkdown(note, opts) {
+    opts = opts || {};
+    var json = opts.json || buildJson(note, opts);
+    var L = [];
+    function A(id, label) {
+      var q = W.byId(id); var a = ans(note, id);
+      var vis = W.visibleQuestions(note.answers || {}).some(function (x) { return x.id === id; });
+      if (!vis) return;
+      L.push('- ' + label + ': ' + line(W.answerText(q, a, M.circled)));
+    }
+    L.push('# 部品仕様書: ' + line(note.name));
+    L.push('');
+    L.push('> COCOMI3D設計ノート ' + (opts.version || '') + ' で作成 / ' + jstString(json.created_at) + ' / spec schema_version ' + SPEC_SCHEMA_VERSION);
+    L.push('> この spec.md・spec.json・photos/ の写真はセットです。寸法の矢印は photos/*_arrows.png を見てください。単位はすべて mm。');
+    L.push('');
+    L.push('## 1. どんな部品か');
+    A('what', '部品'); A('attach', '付ける相手'); A('fix', '留め方'); A('screw', 'ネジ'); A('screwHole', 'ネジの効かせ方');
+    A('move', '動き'); A('range', '動く範囲'); A('force', '力'); A('forceDetail', '力の向き・大きさ'); A('clearance', '隣とのすき間'); A('fit', 'はめあい');
+    L.push('');
+    L.push('## 2. 必ず守る寸法');
+    var must = json.dimensions.filter(function (d) { return d.priority === 'must'; });
+    if (!must.length) L.push('（まだありません）');
+    else {
+      L.push('| 番号 | 寸法 | 種類 | 写真 | 測った道具 | メモ |');
+      L.push('|---|---|---|---|---|---|');
+      must.forEach(function (d) {
+        L.push('| ' + d.label + ' | ' + M.formatMm(d.value_mm) + ' | ' + d.kind_label + ' | ' + cell(d.photo.annotated_file) + ' | ' + d.tool_label + ' | ' + cell(d.memo) + ' |');
+      });
+    }
+    L.push('');
+    L.push('## 3. AIに任せる点');
+    json.ai_items.forEach(function (s) { L.push('- ' + line(s)); });
+    L.push('');
+    L.push('## 4. 印刷の条件');
+    L.push('- プリンター: Bambu Lab P2S');
+    A('material', '材料'); A('nozzle', 'ノズル'); A('qty', '個数'); A('sizeLimit', '大きさの上限'); A('wishes', '希望');
+    L.push('');
+    L.push('## 5. 注意（設計部長のノウハウから自動で付けています）');
+    json.cautions.forEach(function (c) { L.push('- ' + line(c.text)); });
+    L.push('');
+    L.push('## 6. 設計部長へのお願い');
+    json.requests.forEach(function (s, i) { L.push((i + 1) + '. ' + s); });
+    L.push('');
+    L.push('## 7. 写真');
+    if (!json.photos.length) L.push('（写真なし）');
+    json.photos.forEach(function (p) {
+      L.push('- ' + p.file + '（' + p.label_text + (p.caption ? '・' + line(p.caption) : '') + '）→ 矢印入り: ' + p.annotated_file +
+        (p.dims.length ? ' / この写真の寸法: ' + p.dims.map(M.circled).join('') : ''));
+    });
+    L.push('');
+    L.push('---');
+    L.push('spec.json に同じ内容が機械で読める形で入っています（dimensions[].line_px は写真の画素座標、line_rel は 0〜1 の割合）。');
+    return L.join('\n') + '\n';
+  }
+
+  function build(note, opts) {
+    opts = opts || {};
+    var json = buildJson(note, opts);
+    var md = buildMarkdown(note, { version: opts.version, json: json });
+    return { json: json, md: md, files: photoFiles(note) };
+  }
+
+  function safeName(s) {
+    var t = String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\s+/g, '_').replace(/^\.+/, '').slice(0, 40);
+    return t || 'part';
+  }
+  function zipName(note, nowIso) {
+    var d = new Date(nowIso || Date.now());
+    var j = new Date(d.getTime() + 9 * 3600 * 1000); // 日本時間で日付を付ける
+    var stamp = j.getUTCFullYear() + pad2(j.getUTCMonth() + 1) + pad2(j.getUTCDate()) + '-' + pad2(j.getUTCHours()) + pad2(j.getUTCMinutes());
+    return 'COCOMI3D_' + safeName(note.name) + '_' + stamp + '.zip';
+  }
+
+  return { SPEC_SCHEMA_VERSION: SPEC_SCHEMA_VERSION, build: build, buildJson: buildJson, buildMarkdown: buildMarkdown,
+    cautions: cautions, photoFiles: photoFiles, zipName: zipName, safeName: safeName, SCREW: SCREW };
+});

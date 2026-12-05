@@ -1,0 +1,316 @@
+// e2e: ノート作成 → 写真 → 矢印で寸法 → 質問 → ZIP保存 → 再読み込みで残っているか → バックアップ往復。
+// 使い方: NODE_PATH=<puppeteer-core と jszip がある node_modules> BASE=http://127.0.0.1:18931/cocomi-3d-note-staging/ node tests/e2e/flow-e2e.js [shotsDir] [sampleZipOut]
+'use strict';
+const puppeteer = require('puppeteer-core');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const JSZip = require(path.resolve(__dirname, '../../vendor/jszip.min.js'));
+const BASE = process.env.BASE || 'http://127.0.0.1:18931/cocomi-3d-note-staging/';
+const SHOTS = process.argv[2] || '';
+const SAMPLE_OUT = process.argv[3] || '';
+const FIX = path.resolve(__dirname, '../fixtures');
+let fails = 0;
+function ok(cond, msg) { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) fails++; }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function shot(page, name) {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const vp = page.viewport();
+  await sleep(250);
+  await page.screenshot({ path: path.join(SHOTS, `${name}-${vp.width}x${vp.height}.png`) });
+}
+async function scr(page, ix, iy) {
+  return page.evaluate((ix, iy) => {
+    const s = window.C3DEditor.state(); const r = s.canvas.getBoundingClientRect();
+    return { x: r.left + ix * s.view.scale + s.view.ox, y: r.top + iy * s.view.scale + s.view.oy };
+  }, ix, iy);
+}
+async function drawArrow(page, x1, y1, x2, y2) {
+  const a = await scr(page, x1, y1), b = await scr(page, x2, y2);
+  await page.mouse.move(a.x, a.y); await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(a.x + (b.x - a.x) * i / 8, a.y + (b.y - a.y) * i / 8);
+  await page.mouse.up();
+  await page.waitForSelector('#dimSheet:not([hidden])', { timeout: 3000 });
+}
+async function fillSheet(page, d) {
+  await sleep(80); await page.type('#dsValue', d.value);
+  await page.click(`#dsKinds input[value="${d.kind}"]`);
+  await page.click(`#dsPrio input[value="${d.prio}"]`);
+  await page.select('#dsTool', d.tool);
+  await page.click('#dsMemo', { clickCount: 3 }); await page.type('#dsMemo', d.memo);
+  if (d.shot) await shot(page, d.shot);
+  await page.click('#dsSave');
+  await page.waitForSelector('#dimSheet[hidden]', { timeout: 3000 });
+}
+async function clickText(page, sel, text) {
+  const ok2 = await page.evaluate((sel, text) => {
+    const b = Array.from(document.querySelectorAll(sel)).find((x) => x.textContent.trim() === text);
+    if (!b) return false; b.click(); return true;
+  }, sel, text);
+  if (!ok2) throw new Error('見つからない: ' + sel + ' ' + text);
+  await sleep(60);
+}
+async function curQ(page) { return page.$eval('#wzTitle', (e) => e.textContent); }
+async function waitFile(dir, re, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const f = fs.readdirSync(dir).find((x) => re.test(x) && !/\.crdownload$/.test(x));
+    if (f) { await sleep(200); return path.join(dir, f); }
+    await sleep(150);
+  }
+  return null;
+}
+
+(async () => {
+  const dl = fs.mkdtempSync(path.join(os.tmpdir(), 'c3d-dl-'));
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ja-JP'] });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('dialog', (d) => d.accept());
+  const cdp = await page.target().createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dl });
+  await page.setViewport({ width: 412, height: 915, deviceScaleFactor: 2, isMobile: false, hasTouch: false });
+  await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
+  ok(await page.$eval('#stagingBanner', (e) => e.textContent.includes('お試し')), 'お試し帯が出ている');
+  ok(await page.evaluate(() => window.C3DProfile.dbName) === 'Cocomi3DNoteDB_stg', 'DB名がお試し版用 (Cocomi3DNoteDB_stg)');
+  ok(await page.$eval('#noteEmpty', (e) => !e.hidden), '空のときの案内が出る');
+  await shot(page, '01-home-empty');
+
+  // 1) ノート作成（長い名前・記号も入れる。HTMLとして解釈されないこと）
+  const NAME = SAMPLE_OUT ? 'STS3215サーボのブラケット（例）' : 'STS3215サーボのブラケット（例）<b>x</b>';
+  await page.type('#newNoteName', NAME);
+  await page.click('#btnNewNote');
+  await page.waitForSelector('#screenNote:not([hidden])');
+  ok(await page.$eval('#noteName', (e) => e.value) === NAME, 'ノートが開き、名前がそのまま入っている');
+  ok(await page.$eval('#photoEmpty', (e) => !e.hidden), '写真なしの案内が出る');
+
+  // 2) 写真（2枚）
+  const input = await page.$('#inPick');
+  await input.uploadFile(path.join(FIX, 'sample-front.jpg'), path.join(FIX, 'sample-side.jpg'));
+  await page.waitForFunction(() => document.querySelectorAll('#photoList .photo-card').length === 2, { timeout: 10000 });
+  ok(true, '写真2枚を追加できた');
+  await page.select('#photoList li:nth-child(1) select', 'sketch');
+  await page.select('#photoList li:nth-child(2) select', 'side');
+
+  // 3) 矢印で寸法（1枚目）
+  await page.click('#photoList li:nth-child(1) .btn.primary');
+  await page.waitForSelector('#screenEditor:not([hidden])');
+  await sleep(200);
+  await shot(page, '03-editor-empty');
+  await drawArrow(page, 300, 250, 1300, 250);
+  await fillSheet(page, { value: '45.2', kind: 'outer', prio: 'must', tool: 'caliper', memo: '例: サーボ本体の長さ（実物は未計測）', shot: '04-dim-sheet' });
+  await drawArrow(page, 1360, 300, 1360, 820);
+  await fillSheet(page, { value: '24.7', kind: 'outer', prio: 'must', tool: 'caliper', memo: '例: サーボ本体の幅' });
+  await drawArrow(page, 360, 760, 1240, 760);
+  await fillSheet(page, { value: '49.5', kind: 'pitch', prio: 'must', tool: 'caliper', memo: '例: 取付穴の中心から中心' });
+  // 小さい穴は拡大してから（ホイールで穴の上を拡大）
+  const h = await scr(page, 360, 360);
+  await page.mouse.move(h.x, h.y);
+  for (let i = 0; i < 8; i++) { await page.mouse.wheel({ deltaY: -120 }); await sleep(30); }
+  const zoomed = await page.evaluate(() => { const s = window.C3DEditor.state(); return s.view.scale / s.fit; });
+  ok(zoomed > 2.5, '拡大できる（' + zoomed.toFixed(1) + '倍）');
+  await drawArrow(page, 338, 360, 382, 360);
+  await fillSheet(page, { value: '3.4', kind: 'hole', prio: 'must', tool: 'caliper', memo: '例: M3ネジの通し穴' });
+  await page.click('#edFit');
+  await shot(page, '05-editor-arrows');
+  // 取り消し: 短すぎる線は作られない
+  const before = await page.evaluate(() => window.C3DApp.current().dimSeq);
+  const t = await scr(page, 800, 600);
+  await page.mouse.move(t.x, t.y); await page.mouse.down(); await page.mouse.move(t.x + 3, t.y + 2); await page.mouse.up();
+  ok(await page.evaluate(() => window.C3DApp.current().dimSeq) === before, 'ちょっと触っただけでは矢印が増えない');
+  // 数値エラー
+  await drawArrow(page, 420, 420, 420, 700);
+  await page.type('#dsValue', 'abc');
+  await page.click('#dsSave');
+  ok((await page.$eval('#dsErr', (e) => e.textContent)).includes('数字'), '数字以外はエラー表示');
+  await page.click('#dsDelete');
+  await page.waitForSelector('#dimSheet[hidden]');
+  ok(await page.evaluate(() => window.C3DApp.current().dimSeq) === before, '新しい矢印の取り消しで番号が戻る');
+  await page.click('#edBack');
+  await page.waitForSelector('#screenNote:not([hidden])');
+
+  // 2枚目
+  await page.click('#photoList li:nth-child(2) .btn.primary');
+  await page.waitForSelector('#screenEditor:not([hidden])');
+  await sleep(200);
+  await drawArrow(page, 400, 230, 520, 230);
+  await fillSheet(page, { value: '3', kind: 'depth', prio: 'ai', tool: 'ruler', memo: '例: 板の厚み（おまかせ）' });
+  await drawArrow(page, 1330, 260, 1330, 1010);
+  await fillSheet(page, { value: '35', kind: 'outer', prio: 'ai', tool: 'ruler', memo: '例: 全体の高さの目安' });
+  // 既存の寸法を下の一覧から開いて直せる
+  await clickText(page, '#edDimList button', '⑥ 35mm 外側（AI）');
+  await page.waitForSelector('#dimSheet:not([hidden])');
+  await sleep(100); await page.type('#dsValue', '35.0');
+  await page.click('#dsSave');
+  await page.waitForSelector('#dimSheet[hidden]');
+  ok(await page.evaluate(() => window.C3DApp.current().photos[1].dims[1].value) === 35, '既存の寸法を開いて数値を直せる（全選択して上書き）');
+  await page.click('#edBack');
+  await page.waitForSelector('#screenNote:not([hidden])');
+  const dimRows = await page.$$eval('#dimSummary .dim-row', (r) => r.length);
+  ok(dimRows === 6, '寸法の一覧に6つ（' + dimRows + '）');
+  await shot(page, '02-photos-dims');
+
+  // 4) 質問
+  await page.click('[data-goto="wizard"]');
+  await page.waitForSelector('#panelWizard:not([hidden])');
+  ok((await curQ(page)) === 'これは何の部品？', '最初の質問');
+  await clickText(page, '#wzChoices .choice', '取り付け台・ブラケット');
+  await page.type('#wzText', '例: ここちゃんロボットの肩にSTS3215を固定する台');
+  await shot(page, '06-wizard-q1');
+  await page.click('#wzNext');
+  await clickText(page, '#wzChoices .choice', 'サーボ・モーター');
+  await clickText(page, '#wzChoices .choice', '板・フレーム');
+  await page.type('#wzText', 'STS3215サーボ（例）');
+  await page.click('#wzNext');
+  ok((await curQ(page)).startsWith('どうやって留める'), '「何に付ける」の次は留め方');
+  await clickText(page, '#wzChoices .choice', 'ネジで留める');
+  await clickText(page, '#wzChoices .choice', 'ナットを部品に埋め込む');
+  await page.click('#wzNext');
+  ok((await curQ(page)) === 'ネジの太さは？', 'ネジを選ぶとネジの質問が出る');
+  await clickText(page, '#wzChoices .choice', 'M3');
+  await clickText(page, '#wzDims .chip', '④ 3.4mm 穴径');
+  await page.type('#wzText', '例: M3×8 を4本');
+  await shot(page, '07-wizard-dims');
+  await page.click('#wzNext');
+  await clickText(page, '#wzChoices .choice', '穴に通して反対側のナットで留める（通し穴）');
+  await page.click('#wzNext');
+  ok((await curQ(page)) === 'この部品は動く？', '動きの質問');
+  await clickText(page, '#wzChoices .choice', '動かない');
+  await page.click('#wzNext');
+  ok((await curQ(page)) === '力はかかる？', '動かないなら範囲の質問は出ない');
+  await clickText(page, '#wzChoices .choice', '重さを支える');
+  await page.click('#wzNext');
+  ok((await curQ(page)).startsWith('力の向きと大きさ'), '力がかかると向きの質問が出る');
+  await clickText(page, '#wzChoices .choice', '押し');
+  await clickText(page, '#wzChoices .choice', 'ねじり');
+  await page.type('#wzText', '例: 腕の重さ 300g くらい');
+  await page.click('#wzNext');
+  await clickText(page, '#wzChoices .choice', '少し（0.5mmくらい）');
+  await clickText(page, '#wzDims .chip', '① 45.2mm 外側');
+  await page.click('#wzNext');
+  ok((await curQ(page)).startsWith('はめあい'), 'ナット埋め込みならはめあいの質問');
+  await page.click('#wzUnknown');
+  ok(await page.$eval('#wzUnknown', (e) => e.getAttribute('aria-pressed')) === 'true', '「わからない・AIに任せる」を押せる');
+  await page.click('#wzNext');
+  await clickText(page, '#wzChoices .choice', 'PETG');
+  await page.click('#wzNext');
+  await clickText(page, '#wzChoices .choice', '0.4mm（細かい・きれい）');
+  await page.click('#wzNext');
+  await clickText(page, '#wzChoices .choice', '特になし');
+  await page.click('#wzNext');
+  await clickText(page, '#wzChoices .choice', '丈夫に');
+  await clickText(page, '#wzChoices .choice', 'サポート（支え）を少なく');
+  await page.click('#wzNext');
+  ok((await curQ(page)) === 'いくつ作る？', '最後の質問');
+  await clickText(page, '#wzChoices .choice', '左右ペア（鏡うつし）');
+  ok((await page.$eval('#wzNext', (e) => e.textContent)).includes('仕様書'), '最後は「仕様書を見る」ボタン');
+  await shot(page, '08-wizard-last');
+  await page.click('#wzNext');
+
+  // 5) 仕様書
+  await page.waitForSelector('#panelSpec:not([hidden])');
+  const md = await page.$eval('#specPreview', (e) => e.textContent);
+  ok(md.includes('# 部品仕様書: ' + NAME), '仕様書の見出しに名前（文字のまま）');
+  ok(await page.$eval('#specPreview', (e) => e.querySelector('b') === null), '名前の <b> がHTMLとして解釈されない');
+  ok(md.includes('## 2. 必ず守る寸法') && md.includes('| ① | 45.2mm | 外側 |'), '必ず守る寸法の表');
+  ok(/## 3\. AIに任せる点[\s\S]*寸法 ⑤ 深さ・厚み 3mm/.test(md), 'AIに任せる寸法が「AIに任せる点」に入る');
+  ok(md.includes('はめあい（入れたときの固さ）は？ → わからない・AIに任せる'), '「わからない」がAIに任せる点に入る');
+  ok(md.includes('M3 の通し穴は直径3.3〜3.4mm'), 'ネジ穴の注意が自動で付く');
+  ok(md.includes('二面幅5.7〜5.9mm'), 'ナット埋め込みの注意');
+  ok(md.includes('PETGは糸を引きやすく'), '材料の注意');
+  ok(md.includes('左右ペア（鏡うつし）の2つ'), '左右ペアのお願い');
+  ok(md.includes('ネジ: M3 / 「例: M3×8 を4本」 / 寸法 ④'), '答えに寸法番号が付く');
+  await shot(page, '09-spec');
+  await page.click('#btnZip');
+  const zipPath = await waitFile(dl, /^COCOMI3D_.*\.zip$/, 15000);
+  ok(!!zipPath, 'ZIPが保存された: ' + (zipPath ? path.basename(zipPath) : '-'));
+  if (zipPath) {
+    const z = await JSZip.loadAsync(fs.readFileSync(zipPath));
+    const names = Object.keys(z.files).filter((n) => !z.files[n].dir).sort();
+    console.log('     ZIP中身:', names.join(', '));
+    const want = ['photos/p01_sketch.jpg', 'photos/p01_sketch_arrows.png', 'photos/p02_side.jpg', 'photos/p02_side_arrows.png', 'spec.json', 'spec.md'];
+    ok(JSON.stringify(names) === JSON.stringify(want), 'ZIPの中身がそろっている');
+    const sj = JSON.parse(await z.file('spec.json').async('string'));
+    ok(sj.schema === 'cocomi3d-spec' && sj.schema_version === 1, 'spec.json に schema_version');
+    ok(sj.dimensions.length === 6 && JSON.stringify(sj.must_keep) === '[1,2,3,4]' && JSON.stringify(sj.ai_free) === '[5,6]', 'spec.json の寸法と区分');
+    const png = await z.file('photos/p01_sketch_arrows.png').async('uint8array');
+    ok(png[0] === 0x89 && png[1] === 0x50 && png.length > 20000, '矢印入りPNGが入っている (' + png.length + 'B)');
+    const zmd = await z.file('spec.md').async('string');
+    ok(zmd.includes('## 5. 注意') && zmd.includes('## 6. 設計部長へのお願い'), 'ZIPの spec.md に注意とお願い');
+  }
+
+  // 6) 再読み込み
+  const noteUrl = page.url();
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('#screenNote:not([hidden])');
+  ok(page.url() === noteUrl, '再読み込みしても同じノートが開く');
+  await page.click('#tab-photos');
+  await page.waitForFunction(() => document.querySelectorAll('#dimSummary .dim-row').length === 6, { timeout: 5000 }).then(() => ok(true, '再読み込み後も寸法6つ'), () => ok(false, '再読み込み後も寸法6つ'));
+  await page.click('#tab-wizard');
+  await page.waitForSelector('#panelWizard:not([hidden])');
+  const sum = await page.$$eval('#wzSummary .a', (a) => a.map((x) => x.textContent));
+  ok(sum.some((s) => s.includes('PETG')) && sum.some((s) => s.includes('左右ペア')), '再読み込み後も答えが残る');
+
+  // 7) バックアップ往復（書き出し → ノート削除 → 読み込み）
+  await page.click('#btnBackHome');
+  await page.waitForSelector('#screenHome:not([hidden])');
+  await page.waitForSelector('#noteList .note-item');
+  await shot(page, '10-home-list');
+  await page.evaluate(() => { document.getElementById('homeTools').open = true; });
+  await page.click('#btnBackup');
+  const bk = await waitFile(dl, /^COCOMI3D_backup_stg_\d{8}\.json$/, 15000);
+  ok(!!bk, 'バックアップが保存された');
+  await page.click('#noteList .note-item .btn');
+  await page.waitForSelector('#screenNote:not([hidden])');
+  await page.click('#btnDeleteNote');
+  await page.waitForSelector('#screenHome:not([hidden])');
+  await page.waitForFunction(() => !document.getElementById('noteEmpty').hidden, { timeout: 5000 });
+  ok(true, 'ノートを削除できた');
+  if (bk) {
+    await (await page.$('#inRestore')).uploadFile(bk);
+    await page.waitForSelector('#noteList .note-item', { timeout: 10000 });
+    await page.click('#noteList .note-item .btn');
+    await page.waitForSelector('#screenNote:not([hidden])');
+    await page.waitForFunction(() => document.querySelectorAll('#dimSummary .dim-row').length === 6, { timeout: 5000 }).then(() => ok(true, 'バックアップから写真・寸法ごと戻る'), () => ok(false, 'バックアップから写真・寸法ごと戻る'));
+    const imgOk = await page.waitForFunction(() => { const i = document.querySelector('#photoList img'); return i && i.naturalWidth > 0; }, { timeout: 5000 }).then(() => true, () => false);
+    ok(imgOk, '戻した写真が表示できる');
+    // 変なファイルは読み込まない
+    const badPath = path.join(dl, 'bad.json');
+    fs.writeFileSync(badPath, '{"format":"other"}');
+    await page.click('#btnBackHome');
+    await page.waitForSelector('#screenHome:not([hidden])');
+    await (await page.$('#inRestore')).uploadFile(badPath);
+    await page.waitForFunction(() => document.getElementById('toast').textContent.includes('バックアップではありません'), { timeout: 5000 }).then(() => ok(true, '違うファイルはエラー表示'), () => ok(false, '違うファイルはエラー表示'));
+  }
+
+  // 8) PC幅のスクショ
+  if (SHOTS) {
+    await page.setViewport({ width: 1280, height: 860, deviceScaleFactor: 1 });
+    await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
+    await shot(page, '11-pc-home');
+    await page.click('#noteList .note-item .btn');
+    await page.waitForSelector('#screenNote:not([hidden])');
+    await sleep(400);
+    await shot(page, '12-pc-photos');
+    await page.click('#photoList li:nth-child(1) .btn.primary');
+    await page.waitForSelector('#screenEditor:not([hidden])');
+    await sleep(300);
+    await shot(page, '13-pc-editor');
+    await page.click('#edBack');
+    await page.click('#tab-wizard');
+    await sleep(300);
+    await shot(page, '14-pc-wizard');
+    await page.click('#tab-spec');
+    await sleep(300);
+    await shot(page, '15-pc-spec');
+  }
+  ok(errors.length === 0, 'ページのエラーなし' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  await browser.close();
+  if (SAMPLE_OUT && zipPath) { fs.copyFileSync(zipPath, SAMPLE_OUT); console.log('サンプルZIP:', SAMPLE_OUT); }
+  console.log(fails ? `\n${fails} 件失敗` : '\nすべて成功');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

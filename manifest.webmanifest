@@ -1,0 +1,20 @@
+{
+  "id": "/cocomi-3d-note-staging/",
+  "name": "COCOMI3D設計ノート（お試し）",
+  "short_name": "3D(お試し)",
+  "description": "COCOMI WORKS シリーズ。3Dプリンター部品の写真寸法と質問から仕様書ZIPを作るノートのお試し版（本番とは別のアプリ・別のデータ）",
+  "lang": "ja",
+  "dir": "ltr",
+  "start_url": "/cocomi-3d-note-staging/",
+  "scope": "/cocomi-3d-note-staging/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e9eff1",
+  "theme_color": "#0a9396",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

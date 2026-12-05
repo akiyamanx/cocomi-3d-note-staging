@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>COCOMI3D設計ノート（お試し）</title>
+<meta name="description" content="3Dプリンターで作りたい部品を、写真の寸法と質問の答えから仕様書ZIPにまとめるノート（COCOMI WORKS シリーズ）">
+<meta name="theme-color" content="#0a9396">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3D(お試し)">
+<link rel="stylesheet" href="css/app.css?v=0.1.0-stg">
+<link rel="stylesheet" href="opening.css?v=0.1.0-stg">
+<script src="js/profile.js?v=0.1.0-stg"></script>
+<script src="opening-scene.js?v=0.1.0-stg"></script>
+<script src="opening-audio.js?v=0.1.0-stg"></script>
+<script src="opening.js?v=0.1.0-stg"></script>
+</head>
+<body>
+<script src="js/boot.js?v=0.1.0-stg"></script>
+<main id="app">
+
+<!-- ホーム（ノート一覧） -->
+<section id="screenHome" class="screen" aria-labelledby="homeTitle">
+  <header class="home-head">
+    <div class="mg-series" aria-label="COCOMI WORKS SERIES">COCOMI WORKS<span class="mg-series-sub">SERIES</span></div>
+    <h1 id="homeTitle">COCOMI3D設計ノート<span class="stg-tag">（お試し）</span></h1>
+    <p class="lead">3Dプリンターで作りたい部品を、<b>写真の寸法</b>と<b>質問の答え</b>から仕様書にまとめて、設計部長に渡すノートです。</p>
+  </header>
+
+  <form id="newNoteForm" class="card new-note" autocomplete="off">
+    <label for="newNoteName" class="lbl">作りたい部品の名前</label>
+    <input id="newNoteName" name="name" type="text" maxlength="120" placeholder="例: 人さし指の第2関節">
+    <button type="submit" class="btn primary big" id="btnNewNote">＋ 新しいノートを作る</button>
+  </form>
+
+  <h2 class="sec-title">ノート一覧</h2>
+  <ul id="noteList" class="note-list" aria-label="ノート一覧"></ul>
+  <p id="noteEmpty" class="empty" hidden>まだノートがありません。上で部品の名前を入れて「新しいノートを作る」を押してね。</p>
+
+  <details class="card tools" id="homeTools">
+    <summary>バックアップ・アプリの追加</summary>
+    <p class="hint">データはこの端末の中だけに保存されます。機種変更や念のための控えに、バックアップを保存しておいてね。</p>
+    <div class="row wrap">
+      <button type="button" class="btn" id="btnBackup">💾 全部のノートをバックアップに保存</button>
+      <label class="btn" for="inRestore">📂 バックアップファイルを読み込む</label>
+      <input type="file" id="inRestore" accept=".json,application/json" class="vh">
+    </div>
+    <div id="homeInstall" class="install">
+      <button type="button" class="btn" id="homeInstallBtn">📲 ホーム画面に追加</button>
+      <p class="hint" id="homeInstallGuide" hidden>iPhone: Safariの共有ボタン（□↑）→「ホーム画面に追加」。Android: Chromeの︙メニュー →「アプリをインストール」または「ホーム画面に追加」。</p>
+    </div>
+    <p class="ver" id="verText"></p>
+  </details>
+</section>
+
+<!-- ノート -->
+<section id="screenNote" class="screen" hidden aria-label="部品ノート">
+  <header class="note-head">
+    <button type="button" class="btn ghost" id="btnBackHome">← ノート一覧へ</button>
+    <label for="noteName" class="vh">部品の名前</label>
+    <input id="noteName" type="text" maxlength="120" class="note-name">
+  </header>
+  <nav class="steps" role="tablist" aria-label="進め方">
+    <button type="button" role="tab" id="tab-photos" data-tab="photos" aria-controls="panelPhotos">① 写真と寸法</button>
+    <button type="button" role="tab" id="tab-wizard" data-tab="wizard" aria-controls="panelWizard">② 質問に答える</button>
+    <button type="button" role="tab" id="tab-spec" data-tab="spec" aria-controls="panelSpec">③ 仕様書を渡す</button>
+  </nav>
+
+  <div id="panelPhotos" role="tabpanel" aria-labelledby="tab-photos" class="panel">
+    <div class="row wrap photo-add">
+      <label class="btn primary" for="inCamera">📷 カメラで撮る</label>
+      <input type="file" id="inCamera" accept="image/*" capture="environment" class="vh">
+      <label class="btn" for="inPick">🖼 保存した写真から選ぶ</label>
+      <input type="file" id="inPick" accept="image/*" multiple class="vh">
+    </div>
+    <p class="hint">部品・相手部品・手書きの図・段ボールや粘土の模型の写真に、矢印で寸法を書き込みます。正面・横・上の3方向があると伝わりやすいよ。</p>
+    <ul id="photoList" class="photo-list" aria-label="写真"></ul>
+    <p id="photoEmpty" class="empty" hidden>まだ写真がありません。「カメラで撮る」か「保存した写真から選ぶ」で追加してね。</p>
+    <h3 class="sec-title">寸法の一覧</h3>
+    <div id="dimSummary" class="dim-summary"></div>
+    <div class="row end"><button type="button" class="btn primary" data-goto="wizard">次へ：② 質問に答える →</button></div>
+  </div>
+
+  <div id="panelWizard" role="tabpanel" aria-labelledby="tab-wizard" class="panel" hidden>
+    <div class="wz-progress"><span id="wzCount"></span><div class="bar"><i id="wzBar"></i></div></div>
+    <div class="card wz-card">
+      <h3 id="wzTitle" class="wz-title" tabindex="-1"></h3>
+      <p id="wzHelp" class="hint"></p>
+      <div id="wzChoices" class="choices" role="group"></div>
+      <button type="button" id="wzUnknown" class="btn unknown" aria-pressed="false">🤔 わからない・AIに任せる</button>
+      <div id="wzTextWrap" class="field">
+        <label for="wzText" id="wzTextLabel" class="lbl">メモ（自由に）</label>
+        <textarea id="wzText" rows="2" maxlength="1000"></textarea>
+      </div>
+      <div id="wzDimsWrap" class="field">
+        <div class="lbl" id="wzDimsLabel">関係する寸法番号</div>
+        <div id="wzDims" class="chips" role="group" aria-labelledby="wzDimsLabel"></div>
+      </div>
+      <div class="row between wz-nav">
+        <button type="button" class="btn" id="wzPrev">← 前の質問</button>
+        <button type="button" class="btn primary" id="wzNext">次の質問 →</button>
+      </div>
+    </div>
+    <h3 class="sec-title">答えた内容（押すとその質問へ）</h3>
+    <ol id="wzSummary" class="wz-summary"></ol>
+  </div>
+
+  <div id="panelSpec" role="tabpanel" aria-labelledby="tab-spec" class="panel" hidden>
+    <p class="hint">下の仕様書（spec.md）と、機械用の spec.json、元の写真と矢印入りの写真を1つのZIPにまとめます。</p>
+    <div class="row wrap">
+      <button type="button" class="btn primary big" id="btnZip">📦 仕様書ZIPを保存する</button>
+      <button type="button" class="btn big" id="btnShare" hidden>📤 ZIPを共有する（LINE・メールなど）</button>
+      <button type="button" class="btn" id="btnCopyMd">📋 仕様書の文だけコピー</button>
+    </div>
+    <p id="specStatus" class="status" role="status" aria-live="polite"></p>
+    <pre id="specPreview" class="spec-preview" tabindex="0" aria-label="仕様書のプレビュー"></pre>
+  </div>
+
+  <div class="danger-zone"><button type="button" class="btn danger" id="btnDeleteNote">🗑 このノートを削除する</button></div>
+</section>
+
+<!-- 写真に寸法を書き込む -->
+<section id="screenEditor" class="editor" hidden aria-label="写真に寸法を書き込む">
+  <header class="ed-head">
+    <button type="button" class="btn ghost" id="edBack">← 写真一覧へ</button>
+    <label for="edLabel" class="vh">写真の種類</label>
+    <select id="edLabel"></select>
+  </header>
+  <div id="edWrap" class="ed-wrap">
+    <canvas id="edCanvas" aria-label="写真。矢印を引くモードで、寸法の始まりから終わりまで指でなぞってください"></canvas>
+    <p id="edHint" class="ed-hint"></p>
+  </div>
+  <div class="ed-tools" role="toolbar" aria-label="書き込みの道具">
+    <div class="seg" role="radiogroup" aria-label="モード">
+      <button type="button" role="radio" id="edModeDraw" data-mode="draw">↔ 矢印を引く</button>
+      <button type="button" role="radio" id="edModePan" data-mode="pan">✋ 動かす・拡大</button>
+    </div>
+    <div class="zoom">
+      <button type="button" class="btn sq" id="edZoomOut" aria-label="縮小">－</button>
+      <button type="button" class="btn sq" id="edZoomIn" aria-label="拡大">＋</button>
+      <button type="button" class="btn" id="edFit">全体を表示</button>
+    </div>
+  </div>
+  <div id="edDimList" class="ed-dims" aria-label="この写真の寸法"></div>
+</section>
+
+<!-- 寸法の入力シート -->
+<div id="dimSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="dsTitle" hidden>
+  <form id="dimForm" class="sheet-body" autocomplete="off" novalidate>
+    <h3 id="dsTitle">寸法</h3>
+    <div class="field">
+      <label for="dsValue" class="lbl">長さ（mm）</label>
+      <div class="row"><input id="dsValue" type="text" inputmode="decimal" placeholder="例: 12.5" maxlength="10"><span class="unit">mm</span></div>
+      <p id="dsErr" class="err" role="alert"></p>
+    </div>
+    <fieldset class="field"><legend class="lbl">どこを測った？</legend><div id="dsKinds" class="choices small"></div></fieldset>
+    <fieldset class="field"><legend class="lbl">この寸法は</legend>
+      <div class="choices small" id="dsPrio">
+        <label class="opt"><input type="radio" name="prio" value="must"> 🔴 必ず守る寸法</label>
+        <label class="opt"><input type="radio" name="prio" value="ai"> 🔵 AIに任せる（目安）</label>
+      </div>
+    </fieldset>
+    <div class="field"><label for="dsTool" class="lbl">測った道具</label><select id="dsTool"></select></div>
+    <div class="field"><label for="dsMemo" class="lbl">メモ</label><textarea id="dsMemo" rows="2" maxlength="500" placeholder="例: サーボの取付穴の中心から中心"></textarea></div>
+    <div class="row between">
+      <button type="button" class="btn danger" id="dsDelete">この矢印を消す</button>
+      <button type="submit" class="btn primary" id="dsSave">決定</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</main>
+<script src="vendor/jszip.min.js?v=3.10.2"></script>
+<script src="js/model.js?v=0.1.0-stg"></script>
+<script src="js/wizard.js?v=0.1.0-stg"></script>
+<script src="js/spec.js?v=0.1.0-stg"></script>
+<script src="js/zipper.js?v=0.1.0-stg"></script>
+<script src="js/db.js?v=0.1.0-stg"></script>
+<script src="js/draw.js?v=0.1.0-stg"></script>
+<script src="js/editor.js?v=0.1.0-stg"></script>
+<script src="js/app.js?v=0.1.0-stg"></script>
+</body>
+</html>
