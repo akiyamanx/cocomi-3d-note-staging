@@ -1,0 +1,28 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>部品とつなぎ目</title><link rel="stylesheet" href="mock.css"></head><body><div class="ex">例データです（パンダのケースは説明用のつくり話）／これは画面の見本でアプリではありません</div><div class="app">
+<div class="top"><a class="back">‹ パンダのケース</a></div>
+<h1 style="font-size:19px;margin:4px 0">🧩 部品とつなぎ目</h1>
+<div class="parts">
+ <div class="part"><div class="thumb"><svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><rect width="120" height="120" fill="#eaf2f4"/><rect x="20" y="42" width="80" height="50" rx="5" fill="#f3d9a4" stroke="#8a6a2b" stroke-width="2"/><rect x="28" y="50" width="64" height="34" rx="3" fill="#fff8e6" stroke="#8a6a2b" stroke-dasharray="4 3"/></svg></div>① 箱<small>四角・きっちり</small></div>
+ <div class="part"><div class="thumb"><svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><rect width="120" height="120" fill="#eaf2f4"/><rect x="14" y="52" width="92" height="22" rx="5" fill="#f9e7bf" stroke="#8a6a2b" stroke-width="2"/><circle cx="60" cy="63" r="5" fill="#fff" stroke="#8a6a2b" stroke-width="2"/></svg></div>② ふた<small>四角・きっちり</small></div>
+ <div class="part"><div class="thumb"><svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><rect width="120" height="120" fill="#eef6ee"/><circle cx="37.599999999999994" cy="28.2" r="11.200000000000001" fill="#222"/><circle cx="82.4" cy="28.2" r="11.200000000000001" fill="#222"/><circle cx="60" cy="52" r="28" fill="#fff" stroke="#333" stroke-width="1.6"/><ellipse cx="48.24" cy="50.6" rx="6.16" ry="8.4" fill="#222"/><ellipse cx="71.76" cy="50.6" rx="6.16" ry="8.4" fill="#222"/><circle cx="48.8" cy="49.2" r="1.9600000000000002" fill="#fff"/><circle cx="71.2" cy="49.2" r="1.9600000000000002" fill="#fff"/><ellipse cx="60" cy="61.8" rx="4.760000000000001" ry="3.08" fill="#222"/><rect x="54" y="82" width="12" height="16" fill="#c9ccd0" stroke="#666"/></svg></div>③ パンダ<small>まるい・曲線</small></div>
+</div>
+<div class="warnbox">③ パンダは曲線が多くて、CadQuery（数字で形をつくる道具）は苦手です。画像から3DにするAI・Blender・ダウンロードした形、のどれで作るか <b>相談中</b>。ただし<b>つなぎ目の寸法は、数字で決めて動かしません</b>。</div>
+<h2 class="sec">🔗 つなぎ目 <small>（部品どうしがくっつく所）</small></h2>
+<div class="card joint"><div class="jhead"><b>A　箱 ⇔ ふた</b><span class="tag t-must">変えちゃダメ</span></div>
+ <div class="gap"><div><em>箱の内のり</em><strong>60.1</strong>実測 第2号</div><div><em>ふたの外のり</em><strong>59.5</strong>実測 第2号</div><div style="background:#e5f6ea"><em>すき間（合計）</em><strong>0.6</strong><span class="ok">ちょうどいい</span></div></div>
+ <div class="gapbar"><i style="left:44%"></i></div><div class="gaplabels"><span>きつい</span><span>ちょうどいい</span><span>ゆるい</span></div>
+ <p class="sub" style="margin:8px 0 0">ねらい：すき間 0.4〜0.8mm（合計）。印刷で小さくなる分は第1号で確かめた。</p></div>
+<div class="card joint" style="border-left-color:var(--ask)"><div class="jhead"><b>B　ふた ⇔ パンダ（軸と穴）</b><span class="tag t-ask">相談すれば変えてOK</span></div>
+ <div class="gap"><div><em>ふたの穴径</em><strong>6.0</strong>実測 第2号</div><div><em>パンダの軸</em><strong>5.7</strong>実測 第2号</div><div style="background:#fff3dc"><em>すき間（合計）</em><strong>0.3</strong><span style="color:var(--warn);font-weight:700">少しゆるい</span></div></div>
+ <div class="gapbar"><i style="left:76%"></i></div><div class="gaplabels"><span>きつい</span><span>ちょうどいい</span><span>ゆるい</span></div>
+ <p class="sub" style="margin:8px 0 0">ねらい：すき間 0.1〜0.2mm。パンダ側は形が自由でも、<b>軸の太さ 5.8mm・長さ 8mm は動かさない</b>。</p></div>
+<h2 class="sec">🎨 見た目を大事にするところ <small>（パンダ）</small></h2>
+<div class="card look"><dl>
+ <dt>雰囲気</dt><dd>まるくて、ちょっとねむそうなパンダ</dd>
+ <dt>参考の絵</dt><dd>📷 アキヤの描いたスケッチ 1枚（写真タブ）</dd>
+ <dt>置き場所</dt><dd>机の上。横から見る</dd>
+ <dt>大きさ</dt><dd>高さ 40mm くらい</dd>
+ <dt>ゆずれない所</dt><dd><span class="tag t-must">変えちゃダメ</span>ねむそうな目</dd>
+ <dt>おまかせ</dt><dd><span class="tag t-ask">葵におまかせ</span>耳の形・足の太さ（つなぎ目は除く）</dd>
+</dl></div>
+</div><div class="nav"><div><a class=""><span>📋</span>いちらん</a><a class="on"><span>📒</span>この件</a><a class=""><span>📷</span>写真</a><a class=""><span>⚙️</span>せってい</a></div></div></body></html>
