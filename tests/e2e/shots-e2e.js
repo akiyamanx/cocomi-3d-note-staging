@@ -86,10 +86,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(ngTxt.includes('目安の数字です'), vp.width + ' 細くしても注意文つきで結果が出る');
     await page.evaluate(() => document.getElementById('cb_result').scrollIntoView({ block: 'center' }));
     await shot('calc-ng', false);
-    await page.click('#cvNext'); await page.waitForSelector('#panelSpec:not([hidden])'); await sleep(300);
+    await page.click('#cvNext'); await page.waitForSelector('#panelTrial:not([hidden])'); await page.click('#tab-spec'); await page.waitForSelector('#panelSpec:not([hidden])'); await sleep(300);
     await noOverflow(vp.width + ' 仕様書タブ');
     await page.evaluate(() => window.scrollTo(0, 0)); await shot('spec-top', false);
-    await page.evaluate(() => { const p = document.getElementById('specPreview'); const i = p.textContent.indexOf('## 6.'); p.scrollTop = Math.max(0, (i / p.textContent.length) * p.scrollHeight - 20); document.getElementById('specPreview').scrollIntoView(); });
+    await page.evaluate(() => { const p = document.getElementById('specPreview'); const i = p.textContent.indexOf('## 8.'); p.scrollTop = Math.max(0, (i / p.textContent.length) * p.scrollHeight - 20); document.getElementById('specPreview').scrollIntoView(); });
     await shot('spec-calc-section', false);
   }
   ok(errors.length === 0, 'ページのエラー・通信失敗なし' + (errors.length ? ': ' + errors.join(' | ') : ''));

@@ -131,11 +131,11 @@ test('保存の形: 変な値・長すぎる文字・古いノート（calcな�
     photos: [{ id: 'photo_a', label: 'front', mime: 'image/jpeg', width: 10, height: 10, dims: [{ id: 'dim_a', no: 1, x1: 0, y1: 0, x2: 1, y2: 1, value: 5, kind: 'outer', priority: 'must', tool: 'caliper', memo: '' }] }],
     answers: { what: { choice: 'joint' } } };
   const m = M.migrateNote(JSON.parse(JSON.stringify(old)));
-  assert.strictEqual(m.schema_version, 2); assert.deepStrictEqual(m.calc, C.defaultCalc());
+  assert.strictEqual(m.schema_version, 3); assert.deepStrictEqual(m.calc, C.defaultCalc());
   assert.strictEqual(m.photos[0].dims[0].reason, ''); assert.strictEqual(m.photos[0].dims[0].spread, null);
   assert.strictEqual(m.answers.what.choice, 'joint'); assert.strictEqual(m.photos[0].dims[0].value, 5); assert.strictEqual(m.wizardPos, 3);
   const n = M.normalizeNote(old); // バックアップ(schema 1)も読める
-  assert.strictEqual(n.schema_version, 2); assert.strictEqual(n.photos[0].dims[0].reason, '');
+  assert.strictEqual(n.schema_version, 3); assert.strictEqual(n.photos[0].dims[0].reason, '');
   // 新しい項目は往復しても残る
   const fresh = JSON.parse(JSON.stringify(n)); fresh.calc.bend.F = '5'; fresh.photos[0].dims[0].reason = 'mate'; fresh.photos[0].dims[0].spread = 0.05;
   const back = M.normalizeNote(fresh);
@@ -143,13 +143,13 @@ test('保存の形: 変な値・長すぎる文字・古いノート（calcな�
   fresh.photos[0].dims[0].reason = 'bad'; fresh.photos[0].dims[0].spread = -1;
   const bad = M.normalizeNote(fresh);
   assert.strictEqual(bad.photos[0].dims[0].reason, ''); assert.strictEqual(bad.photos[0].dims[0].spread, null);
-  assert.strictEqual(M.SCHEMA_VERSION, 2);
+  assert.strictEqual(M.SCHEMA_VERSION, 3);
 });
 
 function note() {
   const n = M.newNote('テスト', '2026-12-05T11:00:00.000Z');
   const p = M.newPhoto({ label: 'front', width: 100, height: 100 }); n.photos.push(p);
-  const d = M.newDim(n, { x1: 0, y1: 0, x2: 50, y2: 0 }); d.value = 10; d.kind = 'hole'; p.dims.push(d);
+  const d = M.newDim(n, { x1: 0, y1: 0, x2: 50, y2: 0 }); d.value = 10; d.kind = 'hole'; d.flex = 'fixed'; p.dims.push(d);
   return n;
 }
 const ids = (n) => S.cautions(n).map((c) => c.id);
@@ -220,13 +220,13 @@ test('計算結果の注意: 余裕が無い・サーボのはさみ・重心が
   assert.match(text(n, 'calc_bend'), /目安の数字です。試し刷りで確かめてね/);
 });
 
-test('spec: schema 2。計算(お試し)・材料表・出典・理由・お願い文が json と md に入る', () => {
+test('spec: schema 3（2の項目も残る）。計算(お試し)・材料表・出典・理由・お願い文が json と md に入る', () => {
   const n = note(); n.answers = { force: { choice: 'pull' } };
   n.photos[0].dims[0].reason = 'mate'; n.photos[0].dims[0].spread = 0.04;
   n.calc = C.sanitizeCalc({ bend: BEND, servo: { modelId: 'sts3215_12', mass_g: '300', arm_mm: '150' },
     cog: { parts: [{ name: 'どう', mass_g: '1000', x: '0', y: '0', z: '450' }], foot: { len_mm: '120', wid_mm: '120' }, push: '0.2' } });
   const { json, md } = S.build(n, { version: 't', now: '2026-12-05T11:30:00.000Z' });
-  assert.strictEqual(json.schema_version, 2);
+  assert.strictEqual(json.schema_version, 3);
   assert.strictEqual(json.dimensions[0].reason, 'mate'); assert.strictEqual(json.dimensions[0].reason_label, '相手の部品に合わせる'); assert.strictEqual(json.dimensions[0].spread_mm, 0.04);
   assert.strictEqual(json.calculations.bend.sigma_peak_MPa, 12.5); assert.strictEqual(json.calculations.bend.deflection_mm, 0.31);
   assert.strictEqual(json.calculations.servo.usage_pct, 15); assert.strictEqual(json.calculations.cog.tilt_deg.front, 7.6);
@@ -238,15 +238,15 @@ test('spec: schema 2。計算(お試し)・材料表・出典・理由・お願�
   assert.ok(json.cautions.every((c) => 'basis' in c && Array.isArray(c.sources)));
   assert.ok(json.requests.some((r) => /有限要素法（FEM）/.test(r)));
   assert.ok(json.requests.some((r) => /質量（g）と重心の位置/.test(r)));
-  assert.match(md, /## 6\. 計算の結果（お試し・目安）/);
+  assert.match(md, /## 8\. 計算の結果（お試し・目安）/);
   assert.match(md, /> 目安の数字です。試し刷りで確かめてね。/);
   assert.match(md, /曲げ応力 4\.17MPa → Ktをかけて 12\.5MPa \/ 許容 19\.67MPa \/ 実際の安全率 4\.72倍 \/ たわみ 0\.31mm → \*\*余裕あり\*\*/);
   assert.match(md, /使用率 15%（目安 50%以下・推測）/);
   assert.match(md, /倒れる角度の目安 前7\.6°/);
   assert.match(md, /安全率（ゆっくり力がかかる）: 3倍（推測・初期値のまま）/);
   assert.match(md, /\| Bambu PLA Basic \| 59 \/ 76 \| 78% \|/);
-  assert.match(md, /\| ① \| 10mm \| 穴径 \| 相手の部品に合わせる \| photos\/p01_front_arrows\.png \| ノギス \| 0\.04mm \|/);
-  assert.match(md, /## 10\. 出典/);
+  assert.match(md, /\| ① \| 10mm \| 穴径 \| 未回答 \| 変えちゃダメ \| 相手の部品に合わせる \| photos\/p01_front_arrows\.png \| ノギス \| 0\.04mm \|/);
+  assert.match(md, /## 13\. 出典/);
 });
 
 test('spec: 計算をしていないノート・schema 1 から開いたノートも壊れない', () => {

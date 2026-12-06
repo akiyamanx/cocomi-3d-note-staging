@@ -311,7 +311,7 @@
     ds.forEach(function (d) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = d.priority === 'ai' ? 'ai' : '';
+      b.className = M.dimPriority(d) === 'ai' ? 'ai' : (M.dimPriority(d) === 'pending' ? 'pend' : '');
       b.textContent = D.labelText(d);
       b.setAttribute('aria-label', '寸法 ' + D.labelText(d) + ' を直す');
       b.addEventListener('click', function () { if (!S) return; S.selected = d.id; draw(); S.onEdit(d, false); });

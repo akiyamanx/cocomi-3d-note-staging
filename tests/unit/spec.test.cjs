@@ -15,10 +15,10 @@ function sample() {
   const p1 = M.newPhoto({ label: 'front', width: 1600, height: 1200 });
   const p2 = M.newPhoto({ label: 'side', width: 800, height: 600, mime: 'image/png' });
   n.photos.push(p1, p2);
-  const d1 = M.newDim(n, { x1: 100, y1: 100, x2: 900, y2: 100 }); d1.value = 45.2; p1.dims.push(d1);
-  const d2 = M.newDim(n, { x1: 10, y1: 10, x2: 50, y2: 10 }); d2.value = 3.4; d2.kind = 'hole'; p1.dims.push(d2);
-  const d3 = M.newDim(n, { x1: 0, y1: 0, x2: 400, y2: 300 }); d3.value = 3; d3.kind = 'depth'; d3.priority = 'ai'; d3.tool = 'ruler'; p2.dims.push(d3);
-  const d4 = M.newDim(n, { x1: 0, y1: 0, x2: 10, y2: 10 }); d4.value = null; p2.dims.push(d4);
+  const d1 = M.newDim(n, { x1: 100, y1: 100, x2: 900, y2: 100 }); d1.value = 45.2; d1.flex = 'fixed'; d1.source = 'measured'; p1.dims.push(d1);
+  const d2 = M.newDim(n, { x1: 10, y1: 10, x2: 50, y2: 10 }); d2.value = 3.4; d2.kind = 'hole'; d2.flex = 'fixed'; d2.source = 'measured'; p1.dims.push(d2);
+  const d3 = M.newDim(n, { x1: 0, y1: 0, x2: 400, y2: 300 }); d3.value = 3; d3.kind = 'depth'; d3.priority = 'ai'; d3.flex = 'ask'; d3.source = 'measured'; d3.tool = 'ruler'; p2.dims.push(d3);
+  const d4 = M.newDim(n, { x1: 0, y1: 0, x2: 10, y2: 10 }); d4.value = null; d4.flex = 'fixed'; d4.source = 'assumed'; p2.dims.push(d4);
   return n;
 }
 
@@ -61,7 +61,7 @@ test('答えの表示: わからない・選択・メモ・寸法番号', () => 
   assert.strictEqual(W.answerText(q, null, M.circled), '（未回答）');
 });
 
-test('spec.md: 必ず守る/AIに任せる/注意/お願い の各節', () => {
+test('spec.md: 変えちゃダメ/相談すれば変えてOK/注意/お願い の各節', () => {
   const n = sample();
   n.answers = { what: { choice: 'bracket', text: '肩の台' }, fix: { choice: ['screw', 'nut'] }, screw: { choice: 'M3', dims: [2] },
     screwHole: { choice: 'tap' }, material: { choice: 'ABS' }, nozzle: { choice: '0.8' }, move: { choice: 'rotate' }, range: { text: '0〜90°' },
@@ -69,9 +69,9 @@ test('spec.md: 必ず守る/AIに任せる/注意/お願い の各節', () => {
   const { md, json } = S.build(n, { version: 'v0.1.0-stg', now: '2026-12-05T11:30:00.000Z' });
   assert.match(md, /^# 部品仕様書: テスト部品/);
   assert.match(md, /2026\/12\/05 20:30（日本時間）/);
-  assert.match(md, /\| ① \| 45\.2mm \| 外側 \| 未入力 \| photos\/p01_front_arrows\.png \| ノギス \| — \|/);
+  assert.match(md, /\| ① \| 45\.2mm \| 外側 \| 実測 \| 変えちゃダメ \| 未入力 \| photos\/p01_front_arrows\.png \| ノギス \| — \|/);
   assert.match(md, /\| ② \| 3\.4mm \| 穴径 \|/);
-  assert.match(md, /## 3\. AIに任せる点\n- 寸法 ③ 深さ・厚み 3mm（参考値。変えてOK）/);
+  assert.match(md, /## 4\. 相談してよい点・まだ決まっていない点\n- 寸法 ③ 深さ・厚み 3mm（相談すれば変えてOK/);
   assert.match(md, /M3 を直接ねじ込む下穴は直径2\.5〜2\.7mm/);
   assert.match(md, /二面幅5\.7〜5\.9mm/);
   assert.match(md, /ABSは冷えると縮み/);
@@ -83,7 +83,7 @@ test('spec.md: 必ず守る/AIに任せる/注意/お願い の各節', () => {
   assert.match(md, /CadQueryでモデル化して、STEP と STL/);
   assert.match(md, /左右ペア（鏡うつし）の2つを作ってください/);
   assert.match(md, /photos\/p02_side\.png（横）→ 矢印入り: photos\/p02_side_arrows\.png \/ この写真の寸法: ③④/);
-  assert.strictEqual(json.schema_version, 2);
+  assert.strictEqual(json.schema_version, 3);
   assert.deepStrictEqual(json.must_keep, [1, 2, 4]);
   assert.deepStrictEqual(json.ai_free, [3]);
   assert.strictEqual(json.print.material, 'ABS');
@@ -100,11 +100,11 @@ test('spec.md: 表の中の | や改行は崩れない', () => {
   assert.match(md, /\| a／b c \|/);
 });
 
-test('必ず守る寸法が無い・定規で測った「必ず守る」には注意が付く', () => {
+test('「変えちゃダメ」が無い・定規で測った「変えちゃダメ」には注意が付く', () => {
   const n = M.newNote('x');
   assert.ok(S.cautions(n).some((c) => c.id === 'nomust'));
   const p = M.newPhoto({ width: 100, height: 100 }); n.photos.push(p);
-  const d = M.newDim(n, { x1: 0, y1: 0, x2: 50, y2: 0 }); d.value = 10; d.tool = 'ruler'; p.dims.push(d);
+  const d = M.newDim(n, { x1: 0, y1: 0, x2: 50, y2: 0 }); d.value = 10; d.tool = 'ruler'; d.flex = 'fixed'; p.dims.push(d);
   assert.ok(S.cautions(n).some((c) => c.id === 'rough'));
   assert.ok(!S.cautions(n).some((c) => c.id === 'nomust'));
 });

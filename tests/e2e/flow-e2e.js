@@ -37,7 +37,8 @@ async function drawArrow(page, x1, y1, x2, y2) {
 async function fillSheet(page, d) {
   await sleep(80); await page.type('#dsValue', d.value);
   await page.click(`#dsKinds input[value="${d.kind}"]`);
-  await page.click(`#dsPrio input[value="${d.prio}"]`);
+  await page.click(`#dsSource input[value="${d.source || 'measured'}"]`);
+  await page.click(`#dsFlex input[value="${d.prio === 'ai' ? 'ask' : 'fixed'}"]`);
   await page.select('#dsTool', d.tool);
   await page.click('#dsMemo', { clickCount: 3 }); await page.type('#dsMemo', d.memo);
   if (d.shot) await shot(page, d.shot);
@@ -86,6 +87,8 @@ async function waitFile(dir, re, ms) {
   await page.click('#btnNewNote');
   await page.waitForSelector('#screenNote:not([hidden])');
   ok(await page.$eval('#noteName', (e) => e.value) === NAME, 'ノートが開き、名前がそのまま入っている');
+  ok(await page.$eval('#panelGoal', (e) => !e.hidden), '新しいノートは「1 合格条件」から始まる');
+  await page.click('#tab-photos'); await page.waitForSelector('#panelPhotos:not([hidden])');
   ok(await page.$eval('#photoEmpty', (e) => !e.hidden), '写真なしの案内が出る');
 
   // 2) 写真（2枚）
@@ -142,7 +145,7 @@ async function waitFile(dir, re, ms) {
   await drawArrow(page, 1330, 260, 1330, 1010);
   await fillSheet(page, { value: '35', kind: 'outer', prio: 'ai', tool: 'ruler', memo: '例: 全体の高さの目安' });
   // 既存の寸法を下の一覧から開いて直せる
-  await clickText(page, '#edDimList button', '⑥ 35mm 外側（AI）');
+  await clickText(page, '#edDimList button', '⑥ 35mm 外側（相談OK）');
   await page.waitForSelector('#dimSheet:not([hidden])');
   await sleep(100); await page.type('#dsValue', '35.0');
   await page.click('#dsSave');
@@ -282,21 +285,24 @@ async function waitFile(dir, re, ms) {
 
   // 5) 仕様書
   await page.click('#cvNext');
+  await page.waitForSelector('#panelTrial:not([hidden])');
+  await page.click('#tab-spec');
   await page.waitForSelector('#panelSpec:not([hidden])');
   const md = await page.$eval('#specPreview', (e) => e.textContent);
   ok(md.includes('# 部品仕様書: ' + NAME), '仕様書の見出しに名前（文字のまま）');
   ok(await page.$eval('#specPreview', (e) => e.querySelector('b') === null), '名前の <b> がHTMLとして解釈されない');
-  ok(md.includes('## 2. 必ず守る寸法') && md.includes('| ① | 45.2mm | 外側 |'), '必ず守る寸法の表');
-  ok(/## 3\. AIに任せる点[\s\S]*寸法 ⑤ 深さ・厚み 3mm/.test(md), 'AIに任せる寸法が「AIに任せる点」に入る');
-  ok(md.includes('はめあい（入れたときの固さ）は？ → わからない・AIに任せる'), '「わからない」がAIに任せる点に入る');
+  ok(md.includes('### 3-1. 変えちゃダメ') && md.includes('| ① | 45.2mm | 外側 | 実測 | 変えちゃダメ |'), '「変えちゃダメ」の寸法の表（出どころ付き）');
+  ok(/## 4\. 相談してよい点[\s\S]*寸法 ⑤ 深さ・厚み 3mm（相談すれば変えてOK/.test(md), '「相談すれば変えてOK」の寸法が相談してよい点に入る');
+  ok(md.includes('はめあい（入れたときの固さ）は？ → わからない（本人が'), '「わからない」を選んだ質問が相談してよい点に入る');
+  ok(md.includes('合格条件 → 未回答（まだ書かれていません') && !md.includes('未回答（おまかせ）'), '未回答は「おまかせ」ではなく「未回答」と出る');
   ok(md.includes('M3 の通し穴は直径3.3〜3.4mm'), 'ネジ穴の注意が自動で付く');
   ok(md.includes('二面幅5.7〜5.9mm'), 'ナット埋め込みの注意');
   ok(md.includes('左右ペア（鏡うつし）の2つ'), '左右ペアのお願い');
   ok(md.includes('ネジ: M3 / 「例: M3×8 を4本」 / 寸法 ④'), '答えに寸法番号が付く');
-  ok(md.includes('## 6. 計算の結果（お試し・目安）') && md.includes('目安の数字です。試し刷りで確かめてね'), '仕様書に計算の結果と注意文');
+  ok(md.includes('## 8. 計算の結果（お試し・目安）') && md.includes('目安の数字です。試し刷りで確かめてね'), '仕様書に計算の結果と注意文');
   ok(md.includes('4.72') && md.includes('2.94'), '仕様書に計算の数字が入る');
   ok(/PLA[\s\S]*(熱|57)/.test(md) && md.includes('【推測】'), '熱の注意と【推測】の表示');
-  ok(md.includes('## 9. 材料の参考値') && md.includes('## 10. 出典'), '材料の表と出典の節');
+  ok(md.includes('## 12. 材料の参考値') && md.includes('## 13. 出典'), '材料の表と出典の節');
   await page.click('#specPreview'); await shot(page, '09-spec');
   await page.click('#btnZip');
   const zipPath = await waitFile(dl, /^COCOMI3D_.*\.zip$/, 15000);
@@ -308,12 +314,12 @@ async function waitFile(dir, re, ms) {
     const want = ['photos/p01_sketch.jpg', 'photos/p01_sketch_arrows.png', 'photos/p02_side.jpg', 'photos/p02_side_arrows.png', 'spec.json', 'spec.md'];
     ok(JSON.stringify(names) === JSON.stringify(want), 'ZIPの中身がそろっている');
     const sj = JSON.parse(await z.file('spec.json').async('string'));
-    ok(sj.schema === 'cocomi3d-spec' && sj.schema_version === 2, 'spec.json に schema_version 2');
+    ok(sj.schema === 'cocomi3d-spec' && sj.schema_version === 3, 'spec.json に schema_version 3');
     ok(sj.dimensions.length === 6 && JSON.stringify(sj.must_keep) === '[1,2,3,4]' && JSON.stringify(sj.ai_free) === '[5,6]', 'spec.json の寸法と区分');
     const png = await z.file('photos/p01_sketch_arrows.png').async('uint8array');
     ok(png[0] === 0x89 && png[1] === 0x50 && png.length > 20000, '矢印入りPNGが入っている (' + png.length + 'B)');
     const zmd = await z.file('spec.md').async('string');
-    ok(zmd.includes('## 5. 注意') && zmd.includes('## 7. 設計部長へのお願い'), 'ZIPの spec.md に注意とお願い');
+    ok(zmd.includes('## 7. 注意') && zmd.includes('## 10. 設計部長へのお願い'), 'ZIPの spec.md に注意とお願い');
     ok(sj.calculations && sj.calculations.bend && sj.calculations.bend.ok && Math.abs(sj.calculations.bend.safety_actual - 4.72) < 0.01, 'spec.json の calculations.bend に安全率');
     ok(sj.calculations.note && sj.calculations.note.includes('試し刷り') && sj.materials_reference.items.length === 3 && sj.references.length > 3, 'spec.json に注意文・材料3種・出典');
     ok(sj.cautions.length >= 8 && sj.cautions.every((c) => c.basis && Array.isArray(c.sources)), 'spec.json の注意すべてに basis と sources（' + sj.cautions.length + '件）');

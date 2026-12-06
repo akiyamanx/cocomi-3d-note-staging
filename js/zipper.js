@@ -7,7 +7,9 @@
 })(typeof window !== 'undefined' ? window : this, function (S) {
   function buildSpecZip(JSZip, note, files, opts) {
     opts = opts || {};
-    var out = S.build(note, opts);
+    // printNo を渡すと「第N号までの記録」だけを入れたZIPにする（元のノートは変えない）。号ごとに保管しやすくするため。
+    var srcNote = opts.printNo ? S.noteUpTo(note, opts.printNo) : note;
+    var out = S.build(srcNote, opts);
     var zip = new JSZip();
     // ZIPの時刻は「その土地の時刻」で入れる決まりなので、端末の時差を足しておく
     var now = opts.now ? new Date(opts.now) : new Date();
@@ -20,7 +22,12 @@
       if (src.original) zip.file(f.file, src.original, { binary: true, date: date });
       if (src.annotated) zip.file(f.annotated, src.annotated, { binary: true, date: date });
     });
-    return { zip: zip, spec: out, name: S.zipName(note, opts.now) };
+    // 試作記録の写真（prints/01go_photo01.jpg の形）
+    (out.trialFiles || []).forEach(function (f) {
+      var src = files && files[f.photo.id];
+      if (src && src.original) zip.file(f.file, src.original, { binary: true, date: date });
+    });
+    return { zip: zip, spec: out, name: S.zipName(srcNote, opts.now, opts.printNo || null) };
   }
   return { buildSpecZip: buildSpecZip };
 });

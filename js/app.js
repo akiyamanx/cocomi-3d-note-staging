@@ -4,9 +4,11 @@
 (function () {
   var P = window.C3DProfile, M = window.C3DModel, W = window.C3DWizard, S = window.C3DSpec;
   var Z = window.C3DZipper, DB = window.C3DDB, DR = window.C3DDraw, ED = window.C3DEditor;
-  var C = window.C3DCalc, CV = window.C3DCalcView;
+  var C = window.C3DCalc, CV = window.C3DCalcView, T = window.C3DTrial, GV = window.C3DGoalView, TV = window.C3DTrialView;
+  var TABS = ['goal', 'photos', 'wizard', 'checks', 'calc', 'trial', 'spec'];
+  var PANELS = { goal: 'panelGoal', photos: 'panelPhotos', wizard: 'panelWizard', checks: 'panelChecks', calc: 'panelCalc', trial: 'panelTrial', spec: 'panelSpec' };
   var MAX_SIDE = 3000;
-  var st = { note: null, tab: 'photos', urls: [], imgs: {}, saveT: 0, sheetDim: null, sheetNew: false, lastTool: 'caliper', busy: false };
+  var st = { note: null, printNo: 0, tab: 'goal', urls: [], imgs: {}, saveT: 0, sheetDim: null, sheetNew: false, lastTool: 'caliper', busy: false };
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -20,6 +22,12 @@
   function fmtDate(iso) {
     try { return new Date(iso).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
   }
+
+  // 画面ごとのファイル（goalview.js / trialview.js）に渡す道具
+  var api = {
+    note: function () { return st.note; }, touch: function () { touch(); }, flush: function () { return flush(); }, toast: function (m) { toast(m); },
+    goTab: function (t) { goTab(t); }, importImage: function (f) { return importFile(f); }
+  };
 
   // ---------- 保存 ----------
   function touch() {
@@ -117,7 +125,7 @@
         li.appendChild(info);
         var b = el('button', 'btn primary', '開く'); b.type = 'button';
         b.setAttribute('aria-label', n.name + ' を開く');
-        b.addEventListener('click', function () { location.hash = '#note/' + encodeURIComponent(n.id) + '/photos'; });
+        b.addEventListener('click', function () { location.hash = '#note/' + encodeURIComponent(n.id) + '/' + (M.briefIsEmpty(n.brief) && !(n.photos || []).length ? 'goal' : 'photos'); });
         li.appendChild(b);
         ul.appendChild(li);
       });
@@ -126,17 +134,18 @@
 
   // ---------- 画面の切り替え（#note/<id>/<tab>） ----------
   function route() {
-    var m = /^#note\/([^/]+)(?:\/(photos|wizard|calc|spec))?$/.exec(location.hash || '');
+    var m = /^#note\/([^/]+)(?:\/(goal|photos|wizard|checks|calc|trial|spec))?$/.exec(location.hash || '');
     if (!m) {
       flush(); st.note = null; ED.close(); dropImgCache(); closeSheet();
       showScreen('screenHome'); renderHome();
       return;
     }
     var id = decodeURIComponent(m[1]);
-    var tab = m[2] || 'photos';
+    var tab = m[2] || 'goal';
     var p = st.note && st.note.id === id ? Promise.resolve(st.note) : flush().then(function () { dropImgCache(); return DB.getNote(id); });
     p.then(function (n) {
       if (!n) { toast('ノートが見つかりません'); location.hash = ''; return; }
+      if (!st.note || n.id !== st.note.id) st.printNo = 0;   // 別のノートに移ったら「第N号まで」の選択はやめる
       if (n !== st.note) n = M.migrateNote(n); // schema 1 のノートに、計算・理由の欄を足す（保存は直したときだけ）
       st.note = n;
       ED.close(); closeSheet();
@@ -147,16 +156,17 @@
   }
   function setTab(tab) {
     st.tab = tab;
-    ['photos', 'wizard', 'calc', 'spec'].forEach(function (t) {
+    TABS.forEach(function (t) {
       var b = $('tab-' + t); b.setAttribute('aria-selected', String(t === tab)); b.tabIndex = t === tab ? 0 : -1;
+      $(PANELS[t]).hidden = t !== tab;
     });
-    $('panelPhotos').hidden = tab !== 'photos';
-    $('panelWizard').hidden = tab !== 'wizard';
-    $('panelCalc').hidden = tab !== 'calc';
-    $('panelSpec').hidden = tab !== 'spec';
+    var sel = $('tab-' + tab); if (sel && sel.scrollIntoView) { try { sel.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* 無視 */ } }
+    if (tab === 'goal') GV.renderGoal(api);
     if (tab === 'photos') renderPhotos();
     if (tab === 'wizard') renderWizard();
+    if (tab === 'checks') GV.renderChecks(api);
     if (tab === 'calc') renderCalc();
+    if (tab === 'trial') TV.render(api);
     if (tab === 'spec') renderSpec();
   }
   function goTab(tab) { if (st.note) location.hash = '#note/' + encodeURIComponent(st.note.id) + '/' + tab; window.scrollTo(0, 0); }
@@ -165,6 +175,7 @@
   function renderPhotos() {
     var n = st.note; if (!n) return;
     clearUrls();
+    $('goalNudge').hidden = !M.briefIsEmpty(n.brief);
     var ul = $('photoList'); ul.textContent = '';
     $('photoEmpty').hidden = n.photos.length > 0;
     n.photos.forEach(function (p, i) {
@@ -205,14 +216,16 @@
     if (!all.length) { box.appendChild(el('p', 'empty', 'まだ寸法がありません。写真の「✏ 寸法を書く」で、測りたい所を指でなぞってね。')); return; }
     all.forEach(function (x) {
       var d = x.dim;
-      var row = el('div', 'dim-row' + (d.priority === 'ai' ? ' ai' : ''));
+      var pr = M.dimPriority(d);
+      var row = el('div', 'dim-row' + (pr === 'ai' ? ' ai' : (pr === 'pending' ? ' pend' : '')));
       row.appendChild(el('span', 'no', M.circled(d.no)));
       var mid = el('div');
       var top = el('div', null, M.formatMm(d.value) + ' ' + M.dimKindLabel(d.kind) + '（' + (x.photoIndex + 1) + '枚目・' + M.photoLabelShort(x.photo.label) + '）');
-      top.appendChild(el('span', 'tag' + (d.priority === 'ai' ? ' ai' : ''), d.priority === 'ai' ? 'AIに任せる' : '必ず守る'));
+      top.appendChild(el('span', 'tag' + (pr === 'ai' ? ' ai' : (pr === 'pending' ? ' pend' : '')), M.dimFlex(d) ? M.flexLabel(M.dimFlex(d)) : '変えてよさ: 未回答'));
+      top.appendChild(el('span', 'tag basis' + (d.source ? ' src' : ' pend'), d.source ? M.sourceLabel(d.source) : '出どころ: 未回答'));
       mid.appendChild(top);
-      if (d.priority !== 'ai' && d.reason) mid.appendChild(el('div', 'd-memo', '守る理由: ' + M.reasonLabel(d.reason)));
-      if (d.memo || d.tool) mid.appendChild(el('div', 'd-memo', M.toolLabel(d.tool) + (d.spread != null ? '・3回の差 ' + d.spread + 'mm' : '') + (d.memo ? '・' + d.memo : '')));
+      if (pr === 'must' && d.reason) mid.appendChild(el('div', 'd-memo', '守る理由: ' + M.reasonLabel(d.reason)));
+      if (d.memo || d.source === 'measured') mid.appendChild(el('div', 'd-memo', (d.source === 'measured' ? M.toolLabel(d.tool) + (d.spread != null ? '・3回の差 ' + d.spread + 'mm' : '') : '') + (d.memo ? (d.source === 'measured' ? '・' : '') + d.memo : '')));
       row.appendChild(mid);
       var b = el('button', 'btn', '直す'); b.type = 'button';
       b.setAttribute('aria-label', '寸法' + M.circled(d.no) + 'を直す');
@@ -258,6 +271,7 @@
     var t = $('dsTool'); t.textContent = '';
     M.TOOLS.forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; t.appendChild(op); });
   }
+  function clearRadio(name) { Array.prototype.forEach.call(document.querySelectorAll('input[name=' + name + ']'), function (r) { r.checked = false; }); }
   function radio(name, v) { var r = document.querySelector('input[name=' + name + '][value="' + v + '"]'); if (r) r.checked = true; }
   function radioVal(name) { var r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : null; }
   function openSheet(d, isNew, photo) {
@@ -265,7 +279,7 @@
     $('dsTitle').textContent = '寸法 ' + M.circled(d.no) + (isNew ? '（新しい矢印）' : '');
     $('dsValue').value = d.value == null ? '' : String(d.value);
     $('dsErr').textContent = '';
-    radio('kind', d.kind); radio('prio', d.priority);
+    radio('kind', d.kind); clearRadio('source'); clearRadio('flex'); if (d.source) radio('source', d.source); if (M.dimFlex(d)) radio('flex', M.dimFlex(d));
     $('dsTool').value = d.tool; $('dsMemo').value = d.memo || '';
     $('dsReason').value = d.reason || ''; $('dsSpread').value = d.spread == null ? '' : String(d.spread); $('dsSpreadErr').textContent = '';
     syncReasonWrap();
@@ -273,7 +287,10 @@
     $('dimSheet').hidden = false;
     setTimeout(function () { var v = $('dsValue'); v.focus(); try { v.select(); } catch (e) { /* 無視 */ } }, 30);
   }
-  function syncReasonWrap() { $('dsReasonWrap').hidden = radioVal('prio') === 'ai'; }
+  function syncReasonWrap() {
+    $('dsReasonWrap').hidden = radioVal('flex') !== 'fixed';
+    $('dsToolWrap').hidden = !!radioVal('source') && radioVal('source') !== 'measured';
+  }
   function closeSheet() { $('dimSheet').hidden = true; st.sheetDim = null; }
   function saveSheet(ev) {
     if (ev) ev.preventDefault();
@@ -285,14 +302,15 @@
     if (Number.isNaN(sp)) { $('dsSpreadErr').textContent = '差は0以上の数字で入れてね（例: 0.05）。わからなければ空でOK。'; $('dsSpread').focus(); return; }
     d.value = v;
     d.kind = radioVal('kind') || 'outer';
-    d.priority = radioVal('prio') === 'ai' ? 'ai' : 'must';
+    d.source = radioVal('source') || ''; d.flex = radioVal('flex') || '';
+    d.priority = d.flex === 'ask' ? 'ai' : 'must';   // 古い版との互換用。判定には flex を使う
     d.tool = $('dsTool').value; st.lastTool = d.tool;
-    d.reason = d.priority === 'must' ? $('dsReason').value : (d.reason || '');
+    d.reason = d.flex === 'fixed' ? $('dsReason').value : (d.reason || '');
     d.spread = sp;
     d.memo = $('dsMemo').value.slice(0, 500);
     closeSheet(); touch(); flush();
     ED.deselect(); ED.redraw();
-    toast('寸法 ' + M.circled(d.no) + ' を保存しました' + (v == null ? '（長さは未入力）' : ''));
+    toast('寸法 ' + M.circled(d.no) + ' を保存しました' + (v == null ? '（長さは未入力）' : '') + (!d.flex || !d.source ? '（' + (!d.source ? '出どころ' : '') + (!d.source && !d.flex ? '・' : '') + (!d.flex ? '変えてよさ' : '') + 'は未回答）' : ''));
   }
   function deleteSheetDim() {
     var d = st.sheetDim, p = st.sheetPhoto; if (!d || !p) return;
@@ -390,12 +408,25 @@
   // ---------- ③ 計算（お試し） ----------
   function renderCalc() {
     CV.render($('calcHost'), st.note, touch);
-    on('cvNext', 'click', function () { flush(); goTab('spec'); });
+    on('cvNext', 'click', function () { flush(); goTab('trial'); });
   }
 
   // ---------- ④ 仕様書 ----------
+  function specNote() {
+    var n = st.note;
+    return st.printNo && T.findPrint(n, st.printNo) ? T.noteUpTo(n, st.printNo) : n;
+  }
   function renderSpec() {
-    var out = S.build(st.note, { version: P.version });
+    var n = st.note;
+    var wrap = $('specPrintWrap'), sel = $('specPrint');
+    var prints = T.sortedPrints(n);
+    if (st.printNo && !T.findPrint(n, st.printNo)) st.printNo = 0;
+    wrap.hidden = !prints.length;
+    sel.textContent = '';
+    var o0 = el('option', null, 'すべて入れる' + (prints.length ? '（第' + prints[prints.length - 1].no + '号まで）' : '')); o0.value = ''; sel.appendChild(o0);
+    prints.forEach(function (p) { var o = el('option', null, T.label(p) + 'まで'); o.value = String(p.no); sel.appendChild(o); });
+    sel.value = st.printNo ? String(st.printNo) : '';
+    var out = S.build(specNote(), { version: P.version });
     $('specPreview').textContent = out.md;
     $('specStatus').textContent = ''; $('specStatus').classList.remove('err');
     $('btnShare').hidden = !canShareFiles();
@@ -407,6 +438,12 @@
     var n = st.note;
     var files = {};
     var seq = Promise.resolve();
+    var pn = st.printNo && T.findPrint(n, st.printNo) ? st.printNo : 0;
+    T.sortedPrints(n).filter(function (pr) { return !pn || pr.no <= pn; }).forEach(function (pr) {
+      pr.photos.forEach(function (ph) {
+        seq = seq.then(function () { return DB.getPhoto(ph.id); }).then(function (b) { if (b) files[ph.id] = { original: b }; });
+      });
+    });
     n.photos.forEach(function (p) {
       seq = seq.then(function () {
         return photoImg(p).then(function (r) {
@@ -416,7 +453,7 @@
     });
     return seq.then(function () {
       var now = new Date().toISOString();
-      var res = Z.buildSpecZip(window.JSZip, n, files, { version: P.version, now: now });
+      var res = Z.buildSpecZip(window.JSZip, n, files, { version: P.version, now: now, printNo: pn || null });
       return res.zip.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE', compressionOptions: { level: 6 } })
         .then(function (blob) { return { blob: blob, name: res.name }; });
     });
@@ -449,7 +486,7 @@
     setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
   }
   function copyMd() {
-    var md = S.build(st.note, { version: P.version }).md;
+    var md = S.build(specNote(), { version: P.version }).md;
     var done = function () { status('仕様書の文をコピーしました（写真は入りません。写真ごと渡すならZIPで）'); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(done, function () { status('コピーできませんでした', true); });
     else status('この端末ではコピーできません', true);
@@ -473,7 +510,9 @@
       var photos = [];
       var seq = Promise.resolve();
       notes.forEach(function (n) {
-        (n.photos || []).forEach(function (p) {
+        var all = (n.photos || []).slice();
+        (n.prints || []).forEach(function (pr) { (pr.photos || []).forEach(function (ph) { all.push(ph); }); });   // 試作記録の写真も入れる
+        all.forEach(function (p) {
           seq = seq.then(function () { return DB.getPhoto(p.id); }).then(function (b) {
             if (!b) return;
             return blobToDataUrl(b).then(function (u) { photos.push({ id: p.id, data: u }); });
@@ -510,7 +549,9 @@
             var old = ex[n.id];
             if (old && String(old.updatedAt) >= String(n.updatedAt)) { skipped++; return; }
             var ps = Promise.resolve();
-            n.photos.forEach(function (p) {
+            var allPh = n.photos.slice();
+            n.prints.forEach(function (pr) { pr.photos.forEach(function (ph) { allPh.push(ph); }); });
+            allPh.forEach(function (p) {
               ps = ps.then(function () { if (photoMap[p.id]) return DB.putPhoto(p.id, dataUrlToBlob(photoMap[p.id])); });
             });
             return ps.then(function () { return DB.putNote(n); }).then(function () { if (old) updated++; else added++; });
@@ -522,6 +563,30 @@
         });
       });
     }).catch(function (e) { toast(e.message || String(e)); });
+  }
+
+  // ---------- サンプル「ふたがはまる小物ケース」 ----------
+  function drawSketch(k) {
+    var c = document.createElement('canvas'); c.width = k.width; c.height = k.height;
+    var x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    x.lineWidth = 6; x.strokeStyle = '#23414a'; x.fillStyle = '#eef3f5';
+    x.fillRect(k.box.x, k.box.y, k.box.w, k.box.h); x.strokeRect(k.box.x, k.box.y, k.box.w, k.box.h);
+    x.fillStyle = '#fff'; x.fillRect(k.box.cavity.x, k.box.cavity.y, k.box.cavity.w, k.box.cavity.h); x.strokeRect(k.box.cavity.x, k.box.cavity.y, k.box.cavity.w, k.box.cavity.h);
+    x.fillStyle = '#dff1f1'; x.fillRect(k.lid.x, k.lid.y, k.lid.w, k.lid.h); x.strokeRect(k.lid.x, k.lid.y, k.lid.w, k.lid.h);
+    x.fillStyle = '#23414a'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center';
+    x.fillText('箱（上から見た図）', k.box.x + k.box.w / 2, k.box.y - 24);
+    x.fillText('ふた（上から見た図）', k.lid.x + k.lid.w / 2, k.lid.y - 24);
+    x.font = '22px sans-serif'; x.fillStyle = '#5d7480';
+    x.fillText('練習用の図です。寸法はこの図に重ねて書いてあります', k.width / 2, k.height - 24);
+    return new Promise(function (res, rej) { c.toBlob(function (b) { if (b) res(b); else rej(new Error('図を作れませんでした')); }, 'image/png'); });
+  }
+  function createSample() {
+    var r = T.sampleBoxCase();
+    drawSketch(r.sketch).then(function (blob) { return DB.putPhoto(r.photo.id, blob); })
+      .then(function () { return DB.putNote(r.note); })
+      .then(function () { st.note = r.note; location.hash = '#note/' + encodeURIComponent(r.note.id) + '/goal'; toast('練習ノートを作りました。上から順番に見ていこう'); })
+      .catch(function (err) { toast('作れませんでした: ' + (err && err.message || err)); });
   }
 
   // ---------- ホーム画面に追加 ----------
@@ -545,16 +610,18 @@
       e.preventDefault();
       var name = $('newNoteName').value.trim();
       var n = M.newNote(name);
-      DB.putNote(n).then(function () { $('newNoteName').value = ''; st.note = n; location.hash = '#note/' + encodeURIComponent(n.id) + '/photos'; toast('ノート「' + n.name + '」を作りました'); })
+      DB.putNote(n).then(function () { $('newNoteName').value = ''; st.note = n; location.hash = '#note/' + encodeURIComponent(n.id) + '/goal'; toast('ノート「' + n.name + '」を作りました。まず合格条件を書こう'); })
         .catch(function (err) { toast('作れませんでした: ' + err.message); });
     });
+    on('btnSample', 'click', createSample);
+    document.querySelectorAll('[data-goto-link]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); goTab(a.getAttribute('data-goto-link')); }); });
     on('btnBackHome', 'click', function () { location.hash = ''; });
     on('noteName', 'input', function () { if (st.note) { st.note.name = $('noteName').value.slice(0, 120) || '名前のない部品'; touch(); } });
     document.querySelectorAll('.steps [data-tab]').forEach(function (b) {
       b.addEventListener('click', function () { goTab(b.getAttribute('data-tab')); });
       b.addEventListener('keydown', function (e) {
-        var tabs = ['photos', 'wizard', 'calc', 'spec']; var i = tabs.indexOf(st.tab);
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); var t = tabs[(i + (e.key === 'ArrowRight' ? 1 : 3)) % 4]; goTab(t); setTimeout(function () { $('tab-' + t).focus(); }, 50); }
+        var i = TABS.indexOf(st.tab);
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); var t = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]; goTab(t); setTimeout(function () { $('tab-' + t).focus(); }, 50); }
       });
     });
     document.querySelectorAll('[data-goto]').forEach(function (b) { b.addEventListener('click', function () { goTab(b.getAttribute('data-goto')); }); });
@@ -567,7 +634,8 @@
     on('edZoomOut', 'click', function () { ED.zoomBy(1 / 1.4); });
     on('edFit', 'click', function () { ED.fitView(); });
     on('dimForm', 'submit', saveSheet);
-    on('dsPrio', 'change', syncReasonWrap);
+    on('dsFlex', 'change', syncReasonWrap);
+    on('dsSource', 'change', syncReasonWrap);
     on('dsDelete', 'click', deleteSheetDim);
     on('dimSheet', 'click', function (e) { if (e.target === $('dimSheet')) saveSheet(); });
     document.addEventListener('keydown', function (e) {
@@ -583,6 +651,7 @@
     });
     on('wzText', 'input', function () { var q = wzList()[st.note.wizardPos]; wzAns(q).text = $('wzText').value.slice(0, 1000); touch(); });
     on('wzText', 'change', function () { renderWizard(); });
+    on('specPrint', 'change', function () { st.printNo = Number($('specPrint').value) || 0; renderSpec(); });
     on('btnZip', 'click', saveZip);
     on('btnShare', 'click', shareZip);
     on('btnCopyMd', 'click', copyMd);
@@ -601,6 +670,6 @@
       navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function (e) { console.warn('[sw]', e && e.message); });
     }
   }
-  window.C3DApp = { lastDimDefaults: function () { return { tool: st.lastTool }; }, flush: flush, current: function () { return st.note; } };
+  window.C3DApp = { lastDimDefaults: function () { return { tool: st.lastTool }; }, flush: flush, current: function () { return st.note; }, api: api };
   init();
 })();

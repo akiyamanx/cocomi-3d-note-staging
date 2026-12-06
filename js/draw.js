@@ -1,15 +1,16 @@
 // COCOMI3D設計ノート - 写真に矢印と寸法を描く（編集画面と、ZIPに入れる矢印入りPNGで共通）。
-// 座標はすべて「写真の画素」。必ず守る寸法は赤、AIに任せる寸法は青。
+// 座標はすべて「写真の画素」。変えちゃダメは赤、相談すれば変えてOKは青、まだ測ってない・未回答は紫。
 'use strict';
 (function (root) {
   var M = root.C3DModel;
-  var COLORS = { must: '#d62828', ai: '#1d4ed8', sel: '#f59e0b' };
+  var COLORS = { must: '#d62828', ai: '#1d4ed8', pending: '#7c3aed', sel: '#f59e0b' };
+  var SUFFIX = { fixed: '', ask: '（相談OK）', unmeasured: '（未測定）', '': '（未回答）' };
 
   function baseSize(photo) { return Math.max(2.5, Math.max(photo.width, photo.height) / 320); }
 
   function labelText(d) {
     var v = d.value == null ? '?' : (Math.round(d.value * 100) / 100) + 'mm';
-    return M.circled(d.no) + ' ' + v + ' ' + M.dimKindLabel(d.kind) + (d.priority === 'must' ? '' : '（AI）');
+    return M.circled(d.no) + ' ' + v + ' ' + M.dimKindLabel(d.kind) + SUFFIX[M.dimFlex(d)];
   }
 
   function arrowHead(ctx, x, y, ang, len) {
@@ -25,7 +26,7 @@
   function drawDim(ctx, photo, d, opts) {
     opts = opts || {};
     var s = baseSize(photo) * (opts.scaleFix || 1);
-    var color = opts.selected ? COLORS.sel : (d.priority === 'ai' ? COLORS.ai : COLORS.must);
+    var color = opts.selected ? COLORS.sel : COLORS[M.dimPriority(d) === 'pending' ? 'pending' : M.dimPriority(d)];
     var ang = Math.atan2(d.y2 - d.y1, d.x2 - d.x1);
     var lenPx = Math.hypot(d.x2 - d.x1, d.y2 - d.y1);
     var head = Math.min(s * 5, lenPx / 3);

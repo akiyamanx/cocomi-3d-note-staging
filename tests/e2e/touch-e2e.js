@@ -17,6 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.type('#newNoteName', '指テスト');
   await page.click('#btnNewNote');
   await page.waitForSelector('#screenNote:not([hidden])');
+  await page.click('#tab-photos');
   await (await page.$('#inPick')).uploadFile(path.resolve(__dirname, '../fixtures/sample-front.jpg'));
   await page.waitForSelector('#photoList .photo-card');
   await page.click('#photoList .btn.primary');

@@ -49,6 +49,7 @@
       return tx(['notes', 'photos'], 'readwrite', function (t) {
         t.objectStore('notes').delete(note.id);
         (note.photos || []).forEach(function (p) { t.objectStore('photos').delete(p.id); });
+        (note.prints || []).forEach(function (pr) { (pr.photos || []).forEach(function (p) { t.objectStore('photos').delete(p.id); }); });   // 試作記録の写真
       });
     },
     putPhoto: function (id, blob) { return tx(['photos'], 'readwrite', function (t) { t.objectStore('photos').put({ id: id, blob: blob }); }); },

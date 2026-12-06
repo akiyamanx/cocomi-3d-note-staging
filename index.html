@@ -14,15 +14,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="3D(お試し)">
-<link rel="stylesheet" href="css/app.css?v=0.2.0-stg">
-<link rel="stylesheet" href="opening.css?v=0.2.0-stg">
-<script src="js/profile.js?v=0.2.0-stg"></script>
-<script src="opening-scene.js?v=0.2.0-stg"></script>
-<script src="opening-audio.js?v=0.2.0-stg"></script>
-<script src="opening.js?v=0.2.0-stg"></script>
+<link rel="stylesheet" href="css/app.css?v=0.3.0-stg">
+<link rel="stylesheet" href="opening.css?v=0.3.0-stg">
+<script src="js/profile.js?v=0.3.0-stg"></script>
+<script src="opening-scene.js?v=0.3.0-stg"></script>
+<script src="opening-audio.js?v=0.3.0-stg"></script>
+<script src="opening.js?v=0.3.0-stg"></script>
 </head>
 <body>
-<script src="js/boot.js?v=0.2.0-stg"></script>
+<script src="js/boot.js?v=0.3.0-stg"></script>
 <main id="app">
 
 <!-- ホーム（ノート一覧） -->
@@ -32,6 +32,12 @@
     <h1 id="homeTitle">COCOMI3D設計ノート<span class="stg-tag">（お試し）</span></h1>
     <p class="lead">3Dプリンターで作りたい部品を、<b>写真の寸法</b>と<b>質問の答え</b>から仕様書にまとめて、設計部長に渡すノートです。</p>
   </header>
+
+  <div class="card sample-card">
+    <div class="lbl">はじめてなら（おすすめ）</div>
+    <p class="hint">ふたと箱のすき間を測って直すだけの、安全な練習です。図・合格条件・1号目の記録があらかじめ入ります。</p>
+    <button type="button" class="btn primary big" id="btnSample">✨ 「ふたがはまる小物ケース」で練習する</button>
+  </div>
 
   <form id="newNoteForm" class="card new-note" autocomplete="off">
     <label for="newNoteName" class="lbl">作りたい部品の名前</label>
@@ -67,13 +73,55 @@
     <input id="noteName" type="text" maxlength="120" class="note-name">
   </header>
   <nav class="steps" role="tablist" aria-label="進め方">
-    <button type="button" role="tab" id="tab-photos" data-tab="photos" aria-controls="panelPhotos"><span class="n">①</span><span class="t">写真と寸法</span></button>
-    <button type="button" role="tab" id="tab-wizard" data-tab="wizard" aria-controls="panelWizard"><span class="n">②</span><span class="t">質問に答える</span></button>
-    <button type="button" role="tab" id="tab-calc" data-tab="calc" aria-controls="panelCalc"><span class="n">③</span><span class="t">お試し計算</span></button>
-    <button type="button" role="tab" id="tab-spec" data-tab="spec" aria-controls="panelSpec"><span class="n">④</span><span class="t">仕様書を渡す</span></button>
+    <button type="button" role="tab" id="tab-goal" data-tab="goal" aria-controls="panelGoal"><span class="n">1</span><span class="t">合格条件</span></button>
+    <button type="button" role="tab" id="tab-photos" data-tab="photos" aria-controls="panelPhotos"><span class="n">2</span><span class="t">写真と寸法</span></button>
+    <button type="button" role="tab" id="tab-wizard" data-tab="wizard" aria-controls="panelWizard"><span class="n">3</span><span class="t">質問</span></button>
+    <button type="button" role="tab" id="tab-checks" data-tab="checks" aria-controls="panelChecks"><span class="n">4</span><span class="t">確かめる</span></button>
+    <button type="button" role="tab" id="tab-calc" data-tab="calc" aria-controls="panelCalc"><span class="n">5</span><span class="t">お試し計算</span></button>
+    <button type="button" role="tab" id="tab-trial" data-tab="trial" aria-controls="panelTrial"><span class="n">6</span><span class="t">試作の記録</span></button>
+    <button type="button" role="tab" id="tab-spec" data-tab="spec" aria-controls="panelSpec"><span class="n">7</span><span class="t">仕様書</span></button>
   </nav>
 
-  <div id="panelPhotos" role="tabpanel" aria-labelledby="tab-photos" class="panel">
+  <div id="panelGoal" role="tabpanel" aria-labelledby="tab-goal" class="panel">
+    <p class="hint">設計を始める前に「何のために・どう使って・どうなったら合格か」を決めよう。あとで試作を見比べるときの物差しになります。わからない所は空のままでOK（仕様書には「未回答」と出ます）。</p>
+    <div class="card">
+      <label for="gaPurpose" class="lbl">この部品のめあて（何のために作る？）</label>
+      <textarea id="gaPurpose" rows="2" maxlength="500" placeholder="例: 小さなネジを入れる、ふた付きの箱"></textarea>
+      <label for="gaUsage" class="lbl mt">使う場面・条件（どこで、どう使う？）</label>
+      <textarea id="gaUsage" rows="2" maxlength="500" placeholder="例: 机の上で使う。ふたは手で押してはめる。熱い所には置かない"></textarea>
+    </div>
+    <h3 class="sec-title">合格の基準（こうなったら合格）</h3>
+    <p class="hint">数字で言えるものは数字で（例: すき間 0.1〜0.3mm）。「どうやって確かめるか」も書くと、試作のとき迷いません。</p>
+    <ol id="gaCriteria" class="crit-list" aria-label="合格の基準"></ol>
+    <button type="button" class="btn" id="gaAddCrit">＋ 基準を足す</button>
+    <p id="gaStatus" class="hint" role="status" aria-live="polite"></p>
+    <div class="row end"><button type="button" class="btn primary" data-goto="photos">次へ: 写真と寸法 →</button></div>
+  </div>
+
+  <div id="panelChecks" role="tabpanel" aria-labelledby="tab-checks" class="panel" hidden>
+    <p class="hint">必要なものだけ足してね（全部やらなくてOK）。足したものは仕様書に入ります。</p>
+    <aside class="notice" aria-label="大事な注意">
+      <b>⚠ 大事な注意</b>
+      <ul>
+        <li>「ぶつからない」の確認は、<b>強さの確認ではありません</b>。ぶつからなくても、力がかかれば折れたり割れたりします。</li>
+        <li><b>計算だけでは、安全や長持ちは証明できません</b>。計算は目安。試作して、測って、確かめます。</li>
+      </ul>
+    </aside>
+    <div id="ckList"></div>
+    <h3 class="sec-title">確かめるブロックを足す</h3>
+    <div id="ckAdd" class="row wrap"></div>
+    <div class="card">
+      <div class="lbl">印刷データを書き出す前に（設計部長への決まり）</div>
+      <p class="hint">仕様書には、正面・横・背面・断面の図を出してもらうチェックリストが自動で入ります。</p>
+    </div>
+  </div>
+
+  <div id="panelTrial" role="tabpanel" aria-labelledby="tab-trial" class="panel" hidden>
+    <div id="trHost"></div>
+  </div>
+
+  <div id="panelPhotos" role="tabpanel" aria-labelledby="tab-photos" class="panel" hidden>
+    <p id="goalNudge" class="notice-line" hidden>先に「<a href="#" data-goto-link="goal">1 合格条件</a>」を書くと、どこまで測ればいいかが決まります（あとからでもOK）。</p>
     <div class="row wrap photo-add">
       <label class="btn primary" for="inCamera">📷 カメラで撮る</label>
       <input type="file" id="inCamera" accept="image/*" capture="environment" class="vh">
@@ -85,7 +133,7 @@
     <p id="photoEmpty" class="empty" hidden>まだ写真がありません。「カメラで撮る」か「保存した写真から選ぶ」で追加してね。</p>
     <h3 class="sec-title">寸法の一覧</h3>
     <div id="dimSummary" class="dim-summary"></div>
-    <div class="row end"><button type="button" class="btn primary" data-goto="wizard">次へ：② 質問に答える →</button></div>
+    <div class="row end"><button type="button" class="btn primary" data-goto="wizard">次へ：3 質問に答える →</button></div>
   </div>
 
   <div id="panelWizard" role="tabpanel" aria-labelledby="tab-wizard" class="panel" hidden>
@@ -123,6 +171,11 @@
       <button type="button" class="btn primary big" id="btnZip">📦 仕様書ZIPを保存する</button>
       <button type="button" class="btn big" id="btnShare" hidden>📤 ZIPを共有する（LINE・メールなど）</button>
       <button type="button" class="btn" id="btnCopyMd">📋 仕様書の文だけコピー</button>
+    </div>
+    <div class="field" id="specPrintWrap" hidden>
+      <label for="specPrint" class="lbl">ZIPに入れる試作の記録</label>
+      <select id="specPrint"></select>
+      <p class="hint">「第2号まで」を選ぶと、第3号以降を除いたZIPになります（号ごとに保管したいとき）。名前に号が入ります。</p>
     </div>
     <p id="specStatus" class="status" role="status" aria-live="polite"></p>
     <pre id="specPreview" class="spec-preview" tabindex="0" aria-label="仕様書のプレビュー"></pre>
@@ -166,15 +219,26 @@
       <p id="dsErr" class="err" role="alert"></p>
     </div>
     <fieldset class="field"><legend class="lbl">どこを測った？</legend><div id="dsKinds" class="choices small"></div></fieldset>
-    <fieldset class="field"><legend class="lbl">この寸法は</legend>
-      <div class="choices small" id="dsPrio">
-        <label class="opt"><input type="radio" name="prio" value="must"> 🔴 必ず守る寸法</label>
-        <label class="opt"><input type="radio" name="prio" value="ai"> 🔵 AIに任せる（目安）</label>
+    <fieldset class="field"><legend class="lbl">この数字の出どころは？</legend>
+      <div class="choices small" id="dsSource">
+        <label class="opt"><input type="radio" name="source" value="measured"> 実測（自分で測った）</label>
+        <label class="opt"><input type="radio" name="source" value="maker"> メーカー資料（説明書の値）</label>
+        <label class="opt"><input type="radio" name="source" value="assumed"> 仮定（とりあえずの数字）</label>
+        <label class="opt"><input type="radio" name="source" value="calc"> 計算（計算で出した）</label>
       </div>
+      <p class="hint">選ばないと、仕様書には「未回答」と出ます。</p>
+    </fieldset>
+    <fieldset class="field"><legend class="lbl">この数字は変えてもいい？</legend>
+      <div class="choices small" id="dsFlex">
+        <label class="opt"><input type="radio" name="flex" value="fixed"> 🔴 変えちゃダメ</label>
+        <label class="opt"><input type="radio" name="flex" value="ask"> 🔵 相談すれば変えてOK</label>
+        <label class="opt"><input type="radio" name="flex" value="unmeasured"> 🟣 まだ測ってない</label>
+      </div>
+      <p class="hint">選ばないと、仕様書には「未回答」と出ます（おまかせにはなりません）。</p>
     </fieldset>
     <div class="field" id="dsReasonWrap"><label for="dsReason" class="lbl">なぜこの寸法を守る？</label><select id="dsReason"></select>
       <p class="hint">理由があると、設計部長が「変えてよい寸法」を見分けられます。</p></div>
-    <div class="field"><label for="dsTool" class="lbl">測った道具</label><select id="dsTool"></select></div>
+    <div class="field" id="dsToolWrap"><label for="dsTool" class="lbl">測った道具</label><select id="dsTool"></select></div>
     <div class="field"><label for="dsSpread" class="lbl">3回測った差（わかれば）</label>
       <div class="row"><input id="dsSpread" type="text" inputmode="decimal" placeholder="例: 0.05" maxlength="8"><span class="unit">mm</span></div>
       <p id="dsSpreadErr" class="err" role="alert"></p>
@@ -190,16 +254,19 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </main>
 <script src="vendor/jszip.min.js?v=3.10.2"></script>
-<script src="js/sources.js?v=0.2.0-stg"></script>
-<script src="js/calc.js?v=0.2.0-stg"></script>
-<script src="js/model.js?v=0.2.0-stg"></script>
-<script src="js/wizard.js?v=0.2.0-stg"></script>
-<script src="js/spec.js?v=0.2.0-stg"></script>
-<script src="js/zipper.js?v=0.2.0-stg"></script>
-<script src="js/db.js?v=0.2.0-stg"></script>
-<script src="js/draw.js?v=0.2.0-stg"></script>
-<script src="js/editor.js?v=0.2.0-stg"></script>
-<script src="js/calcview.js?v=0.2.0-stg"></script>
-<script src="js/app.js?v=0.2.0-stg"></script>
+<script src="js/sources.js?v=0.3.0-stg"></script>
+<script src="js/calc.js?v=0.3.0-stg"></script>
+<script src="js/model.js?v=0.3.0-stg"></script>
+<script src="js/trial.js?v=0.3.0-stg"></script>
+<script src="js/wizard.js?v=0.3.0-stg"></script>
+<script src="js/spec.js?v=0.3.0-stg"></script>
+<script src="js/zipper.js?v=0.3.0-stg"></script>
+<script src="js/db.js?v=0.3.0-stg"></script>
+<script src="js/draw.js?v=0.3.0-stg"></script>
+<script src="js/editor.js?v=0.3.0-stg"></script>
+<script src="js/calcview.js?v=0.3.0-stg"></script>
+<script src="js/goalview.js?v=0.3.0-stg"></script>
+<script src="js/trialview.js?v=0.3.0-stg"></script>
+<script src="js/app.js?v=0.3.0-stg"></script>
 </body>
 </html>

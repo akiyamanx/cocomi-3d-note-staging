@@ -57,6 +57,8 @@ const V1_NOTE = {
   const cur = await page.evaluate(() => { const n = window.C3DApp.current(); return { ver: n.schema_version, hasCalc: !!n.calc && !!n.calc.bend, d0: n.photos[0].dims[0], pos: n.wizardPos, ans: n.answers.what.text }; });
   ok(cur.hasCalc && cur.d0.reason === '' && cur.d0.spread === null && cur.d0.value === 45.2 && cur.d0.memo === '昔のメモ', '開くと計算・理由・差の欄が足され、元の値はそのまま');
   ok(cur.ans === '昔の答え', '昔の答えが残る');
+  const tags = await page.evaluate(() => { const n = window.C3DApp.current(); const d = n.photos[0].dims; return { a: [d[0].source, d[0].flex], b: [d[1].source, d[1].flex], brief: !!n.brief && n.brief.criteria.length === 0, prints: n.prints.length }; });
+  ok(tags.a.join() === 'measured,fixed' && tags.b.join() === 'measured,ask' && tags.brief && tags.prints === 0, '出どころ・変えてよさは、測った道具と必ず守る/任せるから対応づく（schema 1 → 3）: ' + JSON.stringify(tags));
   ok(await page.evaluate(() => window.C3DApp.current().photos[0].id) === 'photo_old1', '写真が残る');
   // 触っていないので、保存されたデータはまだ schema 1 のまま（勝手に書き換えない）
   const raw = await page.evaluate(() => window.C3DDB.getNote('note_old1').then((n) => ({ v: n.schema_version, calc: !!n.calc })));
@@ -67,7 +69,7 @@ const V1_NOTE = {
   await page.click('#cb_example');
   await sleep(300);
   const after = await page.evaluate(() => window.C3DDB.getNote('note_old1').then((n) => ({ v: n.schema_version, F: n.calc && n.calc.bend && n.calc.bend.F })));
-  ok(after.v === 2 && after.F === '5', '計算に数字を入れると schema 2 で保存される');
+  ok(after.v === 3 && after.F === '5', '計算に数字を入れると schema 3 で保存される');
   // 寸法の理由と差
   await page.click('#tab-photos');
   await page.waitForSelector('#photoList .photo-card');
@@ -77,12 +79,13 @@ const V1_NOTE = {
   await sleep(300);
   await page.evaluate(() => { const li = Array.from(document.querySelectorAll('#edDimList button'))[0]; li.click(); });
   await page.waitForSelector('#dimSheet:not([hidden])');
-  ok(await page.$eval('#dsReasonWrap', (e) => !e.hidden), '「必ず守る」では理由の欄が出る');
+  await sleep(150); // シートを開いた直後の自動フォーカス（30ms後）が終わってから打つ
+  ok(await page.$eval('#dsReasonWrap', (e) => !e.hidden), '「変えちゃダメ」では理由の欄が出る');
   await page.select('#dsReason', 'mate'); await page.type('#dsSpread', '0.05');
   await shot(page, '04b-dim-sheet-reason');
-  await page.click('#dsPrio input[value="ai"]');
-  ok(await page.$eval('#dsReasonWrap', (e) => e.hidden), '「AIに任せる」にすると理由の欄は隠れる');
-  await page.click('#dsPrio input[value="must"]');
+  await page.click('#dsFlex input[value="ask"]');
+  ok(await page.$eval('#dsReasonWrap', (e) => e.hidden), '「相談すれば変えてOK」にすると理由の欄は隠れる');
+  await page.click('#dsFlex input[value="fixed"]');
   await page.$eval('#dsSpread', (e) => { e.value = ''; }); await page.type('#dsSpread', 'abc');
   await page.click('#dsSave');
   ok((await page.$eval('#dsSpreadErr', (e) => e.textContent)).includes('数字'), '差に文字を入れるとエラー表示');
@@ -100,7 +103,7 @@ const V1_NOTE = {
   await page.click('#tab-spec'); await page.waitForSelector('#panelSpec:not([hidden])');
   const md = await page.$eval('#specPreview', (e) => e.textContent);
   ok(md.includes('相手の部品に合わせる') && md.includes('0.05'), '仕様書に理由と差が入る');
-  ok(md.includes('## 6. 計算の結果') && md.includes('試し刷りで確かめてね'), '仕様書に計算の節と注意文');
+  ok(md.includes('## 8. 計算の結果') && md.includes('試し刷りで確かめてね'), '仕様書に計算の節と注意文');
   // 古い形のバックアップを読み込む
   const bkPath = path.join(dl, 'old-backup.json');
   // バックアップの実際の形は app.js の書き出しに合わせる: まず今のバックアップを書き出して、古い形に書き換えて読み込む
@@ -125,7 +128,7 @@ const V1_NOTE = {
     await page.waitForFunction(() => document.getElementById('noteList').textContent.includes('古い形のバックアップ'), { timeout: 10000 })
       .then(() => ok(true, '古い形のバックアップを読み込める'), () => ok(false, '古い形のバックアップを読み込める'));
     const rest = await page.evaluate(() => window.C3DDB.getNote('note_old2').then((n) => n && ({ v: n.schema_version, calc: !!(n.calc && n.calc.bend), dims: n.photos[0].dims.length, rs: n.photos[0].dims[0].reason })));
-    ok(rest && rest.v === 2 && rest.calc && rest.dims === 2 && rest.rs === '', '読み込んだノートは schema 2 に整い、寸法も残る');
+    ok(rest && rest.v === 3 && rest.calc && rest.dims === 2 && rest.rs === '', '読み込んだノートは schema 3 に整い、寸法も残る');
   }
   ok(errors.length === 0, 'ページのエラー・通信失敗なし' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close();

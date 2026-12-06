@@ -1,4 +1,4 @@
-// COCOMI3D設計ノート - 「③ 計算（お試し）」の画面。計算そのものは calc.js（画面に依存しない）。
+// COCOMI3D設計ノート - 「5 お試し計算」の画面。計算そのものは calc.js（画面に依存しない）。
 // ユーザーが入れた文字は textContent / value だけで扱う（innerHTML は使わない）。入力はそのまま note.calc に保存される。
 'use strict';
 (function (root) {
@@ -251,7 +251,7 @@
     host.appendChild(cardM);
 
     var nextRow = el('div', 'row end');
-    var nb = el('button', 'btn primary', '次へ：④ 仕様書を渡す →'); nb.type = 'button'; nb.setAttribute('data-goto', 'spec'); nb.id = 'cvNext';
+    var nb = el('button', 'btn primary', '次へ：6 試作の記録 →'); nb.type = 'button'; nb.setAttribute('data-goto', 'trial'); nb.id = 'cvNext';
     nextRow.appendChild(nb); host.appendChild(nextRow);
 
     function refreshAll() {

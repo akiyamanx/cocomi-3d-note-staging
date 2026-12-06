@@ -5,12 +5,17 @@
   var m = factory(root.C3DModel || (typeof require === 'function' ? require('./model.js') : null),
     root.C3DWizard || (typeof require === 'function' ? require('./wizard.js') : null),
     root.C3DCalc || (typeof require === 'function' ? require('./calc.js') : null),
-    root.C3DSources || (typeof require === 'function' ? require('./sources.js') : null));
+    root.C3DSources || (typeof require === 'function' ? require('./sources.js') : null),
+    root.C3DTrial || (typeof require === 'function' ? require('./trial.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = m; else root.C3DSpec = m;
-})(typeof window !== 'undefined' ? window : this, function (M, W, C, SRC) {
+})(typeof window !== 'undefined' ? window : this, function (M, W, C, SRC, T) {
   // schema 2: calculations / materials_reference / references / cautions[].basis,sources / dimensions[].reason,spread_mm を追加。
   // schema 1 の項目は全部そのまま残している（古い読み手でも読める）。
-  var SPEC_SCHEMA_VERSION = 2;
+  // schema 3: brief（合格条件）/ dimensions[].source,flex / checks / trials（試作記録）/ comparison / designer_checklist / unanswered を追加。
+  //   dimensions[].priority は must / ai に加えて pending（まだ測ってない・未回答）が入ることがある。pending は「おまかせ」ではない。
+  var SPEC_SCHEMA_VERSION = 3;
+  var CAUTION_NOT_STRENGTH = '「ぶつからない」の確認（ぶつかり確認）は、強さの確認ではありません。ぶつからなくても、力がかかれば折れたり割れたりします。';
+  var CAUTION_CALC_ONLY = '計算だけでは、安全や長持ちは証明できません。計算は目安で、試作して測って確かめます。';
 
   // ネジの目安（mm）: 通し穴 / プラに直接ねじ込む下穴 / ナット二面幅
   var SCREW = {
@@ -66,19 +71,23 @@
 
     var noVal = dims.filter(function (d) { return d.value == null; });
     if (noVal.length) add('missing', '数値が未入力の寸法があります: ' + noVal.map(function (d) { return M.circled(d.no); }).join('') + '。写真から推測せず、必要なら質問で返してください。');
-    var rough = dims.filter(function (d) { return d.priority === 'must' && d.value != null && ['ruler', 'tape', 'guess', 'other'].indexOf(d.tool) >= 0; });
-    if (rough.length) add('rough', '「必ず守る」のに定規・目分量などで測った寸法があります: ' + rough.map(function (d) { return M.circled(d.no) + '（' + M.toolLabel(d.tool) + '）'; }).join('、') + '。誤差が大きいかもしれないので、合わない場合はノギスで測り直します。');
-    if (!dims.some(function (d) { return d.priority === 'must'; })) add('nomust', '「必ず守る寸法」がまだありません。相手の部品に合わせる寸法（穴の位置・はまる幅など）は、実物を測って入れるのがおすすめです。');
+    var rough = dims.filter(function (d) { return M.dimFlex(d) === 'fixed' && d.value != null && ['ruler', 'tape', 'guess', 'other'].indexOf(d.tool) >= 0; });
+    if (rough.length) add('rough', '「変えちゃダメ」なのに定規・目分量などで測った寸法があります: ' + rough.map(function (d) { return M.circled(d.no) + '（' + M.toolLabel(d.tool) + '）'; }).join('、') + '。誤差が大きいかもしれないので、合わない場合はノギスで測り直します。');
+    if (!dims.some(function (d) { return M.dimFlex(d) === 'fixed'; })) add('nomust', '「変えちゃダメ」の寸法がまだありません。相手の部品に合わせる寸法（穴の位置・はまる幅など）は、実物を測って入れるのがおすすめです。');
 
-    var musts = dims.filter(function (d) { return d.priority === 'must'; });
+    var musts = dims.filter(function (d) { return M.dimFlex(d) === 'fixed'; });
     var noReason = musts.filter(function (d) { return !d.reason; });
     var anyReason = musts.filter(function (d) { return d.reason === 'none'; });
-    if (anyReason.length) add('reason_none', '「必ず守る」でも、理由が「なんとなく」の寸法があります: ' + anyReason.map(function (d) { return M.circled(d.no); }).join('') + '。理由がなければ、設計部長がもっと良い値に変えてもかまいません（変えたら理由を書いてください）。', { basis: 'source', src: ['S01'] });
-    if (noReason.length) add('reason_blank', '「必ず守る」寸法のうち、理由が未入力のもの: ' + noReason.map(function (d) { return M.circled(d.no); }).join('') + '。理由が書いてあると、設計部長が変えてよいか判断できます。', { basis: 'source', src: ['S01'] });
+    if (anyReason.length) add('reason_none', '「変えちゃダメ」でも、理由が「なんとなく」の寸法があります: ' + anyReason.map(function (d) { return M.circled(d.no); }).join('') + '。理由がなければ、設計部長がもっと良い値に変えてもかまいません（変えたら理由を書いてください）。', { basis: 'source', src: ['S01'] });
+    if (noReason.length) add('reason_blank', '「変えちゃダメ」の寸法のうち、理由が未入力のもの: ' + noReason.map(function (d) { return M.circled(d.no); }).join('') + '。理由が書いてあると、設計部長が変えてよいか判断できます。', { basis: 'source', src: ['S01'] });
+    var shaky = dims.filter(function (d) { return M.dimFlex(d) === 'fixed' && (d.source === 'assumed' || d.source === ''); });
+    if (shaky.length) add('src_shaky', '「変えちゃダメ」なのに、出どころが「仮定」または未回答の寸法があります: ' + shaky.map(function (d) { return M.circled(d.no); }).join('') + '。仮の数字を動かせないものとして扱うと、合わない部品になりがちです。測るか、メーカー資料で確かめてください。');
+    var unm = dims.filter(function (d) { return M.dimFlex(d) === 'unmeasured'; });
+    if (unm.length) add('unmeasured', '「まだ測ってない」寸法があります: ' + unm.map(function (d) { return M.circled(d.no) + '（今の数字 ' + M.formatMm(d.value) + ' は仮）'; }).join('、') + '。この数字をもとに決めきらず、測れたら入れ直してもらう前提で、変更しやすい作りにしてください。');
     var calHole = dims.filter(function (d) { return (d.kind === 'hole' || d.kind === 'inner') && d.tool === 'caliper'; });
     if (calHole.length) add('caliper', 'ノギスで内径・穴を測った寸法があります: ' + calHole.map(function (d) { return M.circled(d.no); }).join('') + '。ノギスは測る位置が目盛りから離れていて、ジョウが傾くと誤差が出ます（アッベの原理）。3回測って平均を取り、相手の部品やピンを実際に差して確かめてください。', { basis: 'source', src: ['S33'] });
     var wide = dims.filter(function (d) { return d.spread != null && d.spread > 0.1; });
-    if (wide.length) add('spread', '3回測った差が0.1mmより大きい寸法があります: ' + wide.map(function (d) { return M.circled(d.no) + '（差' + M.formatMm(d.spread) + '）'; }).join('、') + '。測り直すか、「AIに任せる」寸法にしてください。（0.1mmは目安の値＝推測）', { basis: 'guess' });
+    if (wide.length) add('spread', '3回測った差が0.1mmより大きい寸法があります: ' + wide.map(function (d) { return M.circled(d.no) + '（差' + M.formatMm(d.spread) + '）'; }).join('、') + '。測り直すか、「相談すれば変えてOK」の寸法にしてください。（0.1mmは目安の値＝推測）', { basis: 'guess' });
 
     var screw = ans(note, 'screw');
     var size = screw && !screw.unknown && typeof screw.choice === 'string' ? screw.choice : '';
@@ -186,8 +195,10 @@
   function requests(note) {
     var r = [
       'CadQueryでモデル化して、STEP と STL を出してください（ファイル名に版 例: _v1 を付ける）。',
-      'まずは「たたき台」でOKです。「必ず守る寸法」は変えず、「AIに任せる点」は案とその理由を添えてください。',
-      '「必ず守る寸法」でも、理由が「なんとなく」・未入力のものは、もっと良い値に変えて提案してかまいません（変えたら理由を書いてください）。',
+      'まずは「たたき台」でOKです。「変えちゃダメ」の寸法は変えないでください。「相談すれば変えてOK」の寸法は、変える案とその理由を添えて提案してください。',
+      '「変えちゃダメ」でも、理由が「なんとなく」・未入力のものは、もっと良い値に変えて提案してかまいません（変えたら理由を書いてください）。',
+      '「未回答」「まだ測ってない」と書いてある項目は、勝手に決めたり補ったりしないでください。作る前に質問で返してください（「おまかせ」ではありません）。',
+      '最初に「合格条件」を読んで、それを満たせる形かどうか確かめてください。決まっていない・足りないときは質問で返してください。',
       '形を整える前に、なくせる部品やネジ、隣の部品とまとめられる所を先に提案してください。',
       '刷る向きとサポートの有無を提案してください（力の向き・はめる面・見た目も考えて）。',
       '穴やはめあいに入れた補正値を書いてください（試し刷りで調整するため）。',
@@ -205,18 +216,54 @@
     return W.visibleQuestions(note.answers || {}).map(function (q) { return { q: q, a: ans(note, q.id) }; });
   }
 
+  // 「相談してよい点」と「まだ決まっていない点」。未回答を「おまかせ」にしない（勝手に決めず、質問で返してもらう）。
   function aiItems(note) {
     var items = [];
     M.allDims(note).forEach(function (x) {
-      var d = x.dim;
-      if (d.priority === 'ai') items.push('寸法 ' + M.circled(d.no) + ' ' + M.dimKindLabel(d.kind) + ' ' + M.formatMm(d.value) + '（参考値。変えてOK）' + (d.memo ? ' — ' + line(d.memo) : ''));
+      var d = x.dim, f = M.dimFlex(d), base = '寸法 ' + M.circled(d.no) + ' ' + M.dimKindLabel(d.kind) + ' ' + M.formatMm(d.value);
+      var memo = d.memo ? ' — ' + line(d.memo) : '';
+      if (f === 'ask') items.push(base + '（相談すれば変えてOK。変えるなら案と理由を添えて）' + memo);
+      else if (f === 'unmeasured') items.push(base + '（まだ測ってない。今の数字は仮。勝手に確定せず質問してください）' + memo);
+      else if (f === '') items.push(base + '（変えてよいか 未回答。変えず、質問で返してください）' + memo);
     });
     visibleAnswered(note).forEach(function (x) {
-      if (!x.a || !W.isAnswered(x.a)) items.push(x.q.title.replace(/（いくつでも）/, '') + ' → 未回答（おまかせ）');
-      else if (x.a.unknown) items.push(x.q.title.replace(/（いくつでも）/, '') + ' → わからない・AIに任せる' + (x.a.text ? '（メモ: ' + line(x.a.text) + '）' : ''));
+      var t = x.q.title.replace(/（いくつでも）/, '');
+      if (!x.a || !W.isAnswered(x.a)) items.push(t + ' → 未回答（まだ決まっていません。勝手に決めず、作る前に質問してください）');
+      else if (x.a.unknown) items.push(t + ' → わからない（本人が「わからない」と選んだ。案と理由を添えて提案してください）' + (x.a.text ? '（メモ: ' + line(x.a.text) + '）' : ''));
     });
+    if (M.briefIsEmpty(note.brief)) items.push('合格条件 → 未回答（まだ書かれていません。合格の基準が決まっていないので、作る前に質問してください）');
     items.push('上に書いていない形や寸法（肉厚、角の丸み、補強のリブ、肉抜きなど）');
     return items;
+  }
+
+  // 未回答の一覧（機械が数えられるように別に出す）
+  function unansweredList(note) {
+    var out = [];
+    if (M.briefIsEmpty(note.brief)) out.push({ kind: 'brief', what: '合格条件' });
+    else if (!(note.brief.criteria || []).some(function (c) { return String(c.text || '').trim(); })) out.push({ kind: 'brief', what: '合格の基準（合格条件の一覧）' });
+    M.allDims(note).forEach(function (x) {
+      var d = x.dim;
+      if (!M.dimFlex(d)) out.push({ kind: 'dim_flex', no: d.no, what: '寸法' + M.circled(d.no) + ' 変えてよさ' });
+      if (!d.source) out.push({ kind: 'dim_source', no: d.no, what: '寸法' + M.circled(d.no) + ' 出どころ' });
+      if (M.dimFlex(d) === 'unmeasured') out.push({ kind: 'dim_unmeasured', no: d.no, what: '寸法' + M.circled(d.no) + ' まだ測ってない' });
+      if (d.value == null) out.push({ kind: 'dim_value', no: d.no, what: '寸法' + M.circled(d.no) + ' 長さ未入力' });
+    });
+    visibleAnswered(note).forEach(function (x) { if (!x.a || !W.isAnswered(x.a)) out.push({ kind: 'question', id: x.q.id, what: x.q.title.replace(/（いくつでも）/, '') }); });
+    return out;
+  }
+
+  // 出力前のチェックリスト（葵 工事設計部長へ）
+  function designerChecklist(note) {
+    var L = [
+      '印刷データ（STL / STEP）を書き出す前に、正面図・横から見た図・背面図・断面図（切り口の図）を出して、アキヤさんに見せる',
+      '「変えちゃダメ」の寸法が、図の中でそのまま守られている',
+      'すき間・はめあい・穴の補正値を、図か一覧に書いてある',
+      '「未回答」「まだ測ってない」の項目を、勝手に決めずに質問へ戻した',
+      'ファイル名に版（例: _v1）を付けた（試作の号と対応させる）'
+    ];
+    if (note.checks && (note.checks.assembly || note.checks.motion)) L.push('組み立ての順や、動く範囲の全部（端と途中）で、ぶつからないことを図やモデルで確かめた（これは強さの確認ではありません）');
+    if (note.checks && note.checks.load) L.push('力がかかる所は、ぶつかり確認とは別に、強さを確かめた（FEM・厚みの見直し・試作での確認など）。計算だけで「安全」とは言わない');
+    return L;
   }
 
   function calcJson(note) {
@@ -248,6 +295,80 @@
     return Object.keys(ids).sort().filter(function (i) { return SRC[i]; }).map(function (i) { return { id: i, title: SRC[i].title, url: SRC[i].url }; });
   }
 
+  // ---------- 合格条件・確かめるブロック・試作記録（schema 3） ----------
+  function briefJson(note) {
+    var b = note.brief || { purpose: '', usage: '', criteria: [] };
+    return {
+      answered: !M.briefIsEmpty(b), purpose: b.purpose || '', usage: b.usage || '',
+      criteria: (b.criteria || []).filter(function (c) { return String(c.text || '').trim(); }).map(function (c) { return { text: c.text, how_to_check: c.how || '' }; })
+    };
+  }
+  function checksJson(note) {
+    return M.CHECK_DEFS.filter(function (def) { return note.checks && note.checks[def.id]; }).map(function (def) {
+      var c = note.checks[def.id];
+      var r = {
+        id: def.id, title: def.title, memo: c.memo || '',
+        items: def.items.map(function (it) {
+          var x = c.items[it.id] || { st: '', text: '' };
+          var o = { id: it.id, question: it.q, text: x.text || '' };
+          if (it.type === 'st') { o.state = x.st || 'unchecked'; o.state_label = M.stLabel(x.st); }
+          return o;
+        })
+      };
+      if (def.id === 'load') {
+        var cr = C.runAll(note.calc);
+        r.calc_link = { see: 'calculations', bend: cr.bend && cr.bend.ok ? { judge: cr.bend.judge, judge_text: cr.bend.judge_text, safety_actual: cr.bend.safety_actual } : null,
+          servo: cr.servo && cr.servo.ok ? { judge: cr.servo.judge, judge_text: cr.servo.judge_text, usage_pct: cr.servo.usage_pct } : null };
+        r.notice = CAUTION_CALC_ONLY;
+      } else r.notice = CAUTION_NOT_STRENGTH;
+      return r;
+    });
+  }
+  function trialPhotoFiles(note) {
+    var out = [];
+    (note.prints || []).forEach(function (p) {
+      (p.photos || []).forEach(function (ph, i) { out.push({ print: p, photo: ph, file: T.printPhotoName(p, i, ph.mime) }); });
+    });
+    return out;
+  }
+  function trialsJson(note) {
+    return T.sortedPrints(note).map(function (p) {
+      return {
+        no: p.no, label: '第' + p.no + '号', created_at: p.createdAt, locked_at: p.lockedAt || null,
+        material: p.material, orientation: p.orientation, settings: p.settings,
+        changes_and_why: p.changes, verdict: p.verdict || 'unjudged', verdict_label: M.verdictLabel(p.verdict),
+        criteria_at_the_time: p.criteriaSig,
+        points: p.points.map(function (x) {
+          var df = T.diffMm(x);
+          return { label: x.label, dim_no: x.dimNo, design_mm: x.designMm, measured_mm: x.measuredMm, diff_mm: df,
+            method: x.method || '', method_label: x.method ? M.toolLabel(x.method) : '未記入',
+            cause: x.cause || '', cause_label: M.causeLabel(x.cause), next_change: x.next };
+        }),
+        feel: { tightness: p.feel.tight || '', tightness_label: lookupLabel(M.FEEL_TIGHT, p.feel.tight), wobble: p.feel.wobble || '', wobble_label: lookupLabel(M.FEEL_AMOUNT, p.feel.wobble),
+          snag_place: p.feel.snag, warp: p.feel.warp || '', warp_label: lookupLabel(M.FEEL_AMOUNT, p.feel.warp), memo: p.feel.memo },
+        photos: p.photos.map(function (ph, i) { return { file: T.printPhotoName(p, i, ph.mime), caption: ph.caption || '' }; }),
+        edits_after_locked: p.edits || [],
+        changed_from_previous: (function () { var prev = T.sortedPrints(note).filter(function (q) { return q.no < p.no; }).pop(); return prev ? T.changedConditions(prev, p) : []; })()
+      };
+    });
+  }
+  function lookupLabel(list, v) { for (var i = 0; i < list.length; i++) if (list[i][0] === v) return list[i][1]; return ''; }
+  function comparisonJson(note) {
+    var l = T.sortedPrints(note);
+    if (l.length < 2) return null;
+    var a = l[l.length - 2], b = l[l.length - 1];
+    var c = T.compare(note, a.no, b.no);
+    return {
+      from: a.no, to: b.no, warnings: c.warnings, changed_conditions: c.changed, hint: c.hint,
+      rows: c.rows.map(function (r) {
+        return { label: r.label,
+          from: r.a ? { design_mm: r.a.designMm, measured_mm: r.a.measuredMm, diff_mm: r.diffA, cause_label: M.causeLabel(r.a.cause), next_change: r.a.next } : null,
+          to: r.b ? { design_mm: r.b.designMm, measured_mm: r.b.measuredMm, diff_mm: r.diffB, cause_label: M.causeLabel(r.b.cause), next_change: r.b.next } : null,
+          diff_moved_mm: r.moved == null ? null : r.moved, same_method: r.methodSame };
+      })
+    };
+  }
+
   function buildJson(note, opts) {
     opts = opts || {};
     var files = filesById(note);
@@ -270,7 +391,9 @@
       var w = p.width || 1, h = p.height || 1;
       return {
         no: d.no, label: M.circled(d.no), value_mm: d.value, kind: d.kind, kind_label: M.dimKindLabel(d.kind),
-        priority: d.priority, priority_label: d.priority === 'must' ? '必ず守る' : 'AIに任せる',
+        priority: M.dimPriority(d), priority_label: { must: '変えちゃダメ（必ず守る）', ai: '相談すれば変えてOK' }[M.dimPriority(d)] || M.flexLabel(M.dimFlex(d)),
+        flex: M.dimFlex(d), flex_label: M.flexLabel(M.dimFlex(d)),
+        source: d.source || '', source_label: M.sourceLabel(d.source),
         tool: d.tool, tool_label: M.toolLabel(d.tool), memo: d.memo || '',
         reason: d.reason || '', reason_label: d.reason ? M.reasonLabel(d.reason) : '', spread_mm: d.spread == null ? null : d.spread,
         photo: { index: f.index, file: f.file, annotated_file: f.annotated, label: p.label },
@@ -292,6 +415,14 @@
       dimensions: dims,
       must_keep: dims.filter(function (d) { return d.priority === 'must'; }).map(function (d) { return d.no; }),
       ai_free: dims.filter(function (d) { return d.priority === 'ai'; }).map(function (d) { return d.no; }),
+      pending: dims.filter(function (d) { return d.priority === 'pending'; }).map(function (d) { return d.no; }),
+      brief: briefJson(note),
+      checks: checksJson(note),
+      trials: trialsJson(note),
+      comparison: comparisonJson(note),
+      designer_checklist: designerChecklist(note),
+      unanswered: unansweredList(note),
+      notices: { interference_is_not_strength: CAUTION_NOT_STRENGTH, calculation_is_not_proof: CAUTION_CALC_ONLY },
       print: {
         printer: 'Bambu Lab P2S',
         material: choice1('material'),
@@ -311,7 +442,7 @@
           caption: f.photo.caption || '', width: f.photo.width, height: f.photo.height,
           dims: (f.photo.dims || []).map(function (d) { return d.no; }).sort(function (a, b) { return a - b; }) };
       }),
-      future: { prints: note.prints || [], revisions: note.revisions || [] }
+      future: { prints: [], revisions: note.revisions || [] }   // 古い版との互換のために残す。試作記録は trials に入っています
     };
   }
 
@@ -327,42 +458,72 @@
     }
     L.push('# 部品仕様書: ' + line(note.name));
     L.push('');
-    L.push('> COCOMI3D設計ノート ' + (opts.version || '') + ' で作成 / ' + jstString(json.created_at) + ' / spec schema_version ' + SPEC_SCHEMA_VERSION + '（2で計算・理由・出典を追加。1の項目はそのまま）');
+    L.push('> COCOMI3D設計ノート ' + (opts.version || '') + ' で作成 / ' + jstString(json.created_at) + ' / spec schema_version ' + SPEC_SCHEMA_VERSION + '（2で計算・理由・出典、3で合格条件・出どころ・確かめるブロック・試作記録を追加。1・2の項目はそのまま）');
     L.push('> この spec.md・spec.json・photos/ の写真はセットです。寸法の矢印は photos/*_arrows.png を見てください。単位はすべて mm。');
     L.push('');
-    L.push('## 1. どんな部品か');
+    L.push('## 1. 合格条件（先に決めたこと）');
+    var br = json.brief;
+    if (!br.answered) L.push('（未回答: まだ書かれていません。合格の基準が決まっていないので、作る前に質問してください）');
+    else {
+      L.push('- めあて: ' + (br.purpose ? line(br.purpose) : '（未回答）'));
+      L.push('- 使う場面・条件: ' + (br.usage ? line(br.usage) : '（未回答）'));
+      if (!br.criteria.length) L.push('- 合格の基準: （未回答）');
+      else { L.push('- 合格の基準:'); br.criteria.forEach(function (c, i) { L.push('  ' + (i + 1) + '. ' + line(c.text) + (c.how_to_check ? '（確かめ方: ' + line(c.how_to_check) + '）' : '')); }); }
+    }
+    L.push('');
+    L.push('## 2. どんな部品か');
     A('what', '部品'); A('needPart', '本当に要る？'); A('attach', '付ける相手'); A('fix', '留め方'); A('screw', 'ネジ'); A('screwHole', 'ネジの効かせ方');
     A('move', '動き'); A('position', 'ロボットのどこ'); A('range', '動く範囲'); A('pinch', '指がはさまる所'); A('force', '力'); A('forceDetail', '力の向き・大きさ'); A('layer', '積み重ねの向きに力？'); A('wire', 'ワイヤー'); A('clearance', '隣とのすき間'); A('fit', 'はめあい');
     L.push('');
-    L.push('## 2. 必ず守る寸法');
-    var must = json.dimensions.filter(function (d) { return d.priority === 'must'; });
-    if (!must.length) L.push('（まだありません）');
-    else {
-      L.push('| 番号 | 寸法 | 種類 | 理由 | 写真 | 測った道具 | 3回測った差 | メモ |');
-      L.push('|---|---|---|---|---|---|---|---|');
-      must.forEach(function (d) {
-        L.push('| ' + d.label + ' | ' + M.formatMm(d.value_mm) + ' | ' + d.kind_label + ' | ' + (d.reason_label || '未入力') + ' | ' + cell(d.photo.annotated_file) + ' | ' + d.tool_label + ' | ' + (d.spread_mm == null ? '—' : M.formatMm(d.spread_mm)) + ' | ' + cell(d.memo) + ' |');
+    L.push('## 3. 寸法（出どころと、変えてよいか）');
+    L.push('> 出どころ: 実測＝自分で測った / メーカー資料＝説明書の値 / 仮定＝とりあえずの数字 / 計算＝計算で出した。「未回答」「まだ測ってない」は、おまかせではありません。');
+    function dimTable(title, list) {
+      L.push('');
+      L.push('### ' + title);
+      if (!list.length) { L.push('（なし）'); return; }
+      L.push('| 番号 | 寸法 | 種類 | 出どころ | 変えてよさ | 理由 | 写真 | 測った道具 | 3回測った差 | メモ |');
+      L.push('|---|---|---|---|---|---|---|---|---|---|');
+      list.forEach(function (d) {
+        L.push('| ' + d.label + ' | ' + M.formatMm(d.value_mm) + ' | ' + d.kind_label + ' | ' + (d.source ? d.source_label : '未回答') + ' | ' + (d.flex ? d.flex_label : '未回答') + ' | ' + (d.priority === 'must' ? (d.reason_label || '未入力') : '—') + ' | ' + cell(d.photo.annotated_file) + ' | ' + (d.source === 'measured' || !d.source ? d.tool_label : '—') + ' | ' + (d.spread_mm == null ? '—' : M.formatMm(d.spread_mm)) + ' | ' + cell(d.memo) + ' |');
       });
     }
+    if (!json.dimensions.length) L.push('（まだ寸法がありません）');
+    dimTable('3-1. 変えちゃダメ', json.dimensions.filter(function (d) { return d.priority === 'must'; }));
+    dimTable('3-2. 相談すれば変えてOK', json.dimensions.filter(function (d) { return d.priority === 'ai'; }));
+    dimTable('3-3. まだ測ってない・変えてよいか未回答（勝手に決めず質問してください）', json.dimensions.filter(function (d) { return d.priority === 'pending'; }));
     L.push('');
-    L.push('## 3. AIに任せる点');
+    L.push('## 4. 相談してよい点・まだ決まっていない点');
     json.ai_items.forEach(function (s) { L.push('- ' + line(s)); });
     L.push('');
-    L.push('## 4. 印刷の条件');
+    L.push('## 5. 印刷の条件');
     L.push('- プリンター: Bambu Lab P2S');
     A('heat', '熱くなる所'); A('material', '材料'); A('nozzle', 'ノズル'); A('bottom', '下にする面'); A('qty', '個数'); A('sizeLimit', '大きさの上限'); A('wishes', '希望');
     L.push('');
-    L.push('## 5. 注意（設計部長のノウハウから自動で付けています）');
+    L.push('## 6. 確かめるブロック（必要なものだけ）');
+    if (!json.checks.length) L.push('（追加なし。組み立て・動く・力がかかる、のうち必要なものがあれば、ノートで足せます）');
+    json.checks.forEach(function (c) {
+      L.push('### ' + c.title);
+      c.items.forEach(function (it) { L.push('- ' + it.question + ' → ' + (it.state ? it.state_label + (it.text ? '（' + line(it.text) + '）' : '') : (it.text ? line(it.text) : '（未回答）'))); });
+      if (c.memo) L.push('- メモ: ' + line(c.memo));
+      if (c.calc_link) {
+        var cb = c.calc_link.bend, cs2 = c.calc_link.servo;
+        L.push('- お試し計算とのつながり: ' + (cb || cs2 ? [cb ? '曲げ「' + cb.judge_text + '」（安全率 ' + cb.safety_actual + '倍）' : '', cs2 ? 'サーボ「' + cs2.judge_text + '」（使用率 ' + cs2.usage_pct + '%）' : ''].filter(Boolean).join(' / ') + '（詳しくは「8. 計算の結果」）' : 'まだ計算していません'));
+      }
+      L.push('- ⚠ ' + c.notice);
+    });
+    L.push('');
+    L.push('## 7. 注意（設計部長のノウハウから自動で付けています）');
     json.cautions.forEach(function (c) { L.push('- ' + line(c.text) + (c.basis === 'guess' ? ' 【推測】' : '') + (c.sources && c.sources.length ? ' 〔出典: ' + c.sources.join(' ') + '〕' : '')); });
     L.push('');
-    L.push('## 6. 計算の結果（お試し・目安）');
+    L.push('## 8. 計算の結果（お試し・目安）');
+    L.push('> ' + json.notices.calculation_is_not_proof);
     L.push('> ' + json.calculations.note);
     var cj = json.calculations;
     var any = cj.bend || cj.servo || cj.cog;
     if (!any) L.push('（まだ計算していません）');
     if (cj.bend) {
       var b = cj.bend; L.push('');
-      L.push('### 6-1. 片持ちの曲げ（簡易）');
+      L.push('### 8-1. 片持ちの曲げ（簡易）');
       if (!b.ok) L.push('- 入力が足りません: ' + b.errors.join(' / '));
       else {
         L.push('- 入力: 力 ' + b.input.F_N + 'N / 長さ ' + b.input.L_mm + 'mm / 幅 ' + b.input.b_mm + 'mm / 厚み ' + b.input.h_mm + 'mm / 形のかたさ Kt ' + b.input.Kt + '（目安）');
@@ -374,7 +535,7 @@
     }
     if (cj.servo) {
       var v = cj.servo; L.push('');
-      L.push('### 6-2. サーボのトルク余裕');
+      L.push('### 8-2. サーボのトルク余裕');
       if (!v.ok) L.push('- 入力が足りません: ' + v.errors.join(' / '));
       else {
         L.push('- 入力: ' + v.servo.name + '（停動トルク ' + v.servo.stall_kgcm + 'kg·cm ＝ ' + v.servo.stall_Nm + 'N·m） / 重さ ' + v.input.mass_g + 'g / 腕の長さ ' + v.input.arm_mm + 'mm');
@@ -384,7 +545,7 @@
     }
     if (cj.cog) {
       var g = cj.cog; L.push('');
-      L.push('### 6-3. 重心と倒れにくさ');
+      L.push('### 8-3. 重心と倒れにくさ');
       if (!g.ok) L.push('- 入力が足りません: ' + g.errors.join(' / '));
       else {
         L.push('- 部品 ' + g.count + '個 / 合計 ' + g.total_mass_g + 'g / 重心（x前+・y左+・z上+, mm）= (' + g.cog_mm.x + ', ' + g.cog_mm.y + ', ' + g.cog_mm.z + ')');
@@ -404,10 +565,51 @@
       L.push('- ' + i.label + ': ' + cj.settings[k] + i.unit + '（' + i.basis + (i.changed ? '・初期値' + i.default + i.unit + 'から変更' : '・初期値のまま') + '）');
     });
     L.push('');
-    L.push('## 7. 設計部長へのお願い');
+    L.push('## 9. 試作の記録と比べ表');
+    L.push('> 前の号は上書きしません。測ったときの道具・基準をそろえて比べます。原因は「刷ったら寸法がずれた（印刷のくせ）」と「設計のすき間が足りなかった」を分けて見立てます。');
+    if (!json.trials.length) L.push('（まだ試作していません）');
+    json.trials.forEach(function (t) {
+      L.push('');
+      L.push('### ' + t.label + (t.locked_at ? '（固定済み）' : ''));
+      L.push('- 材料: ' + (t.material || '（未記入）') + ' / 刷る向き: ' + (t.orientation || '（未記入）') + ' / 設定: ' + (t.settings || '（未記入）'));
+      L.push('- 合格判定: ' + t.verdict_label + (t.criteria_at_the_time ? ' / そのときの合格条件: ' + line(t.criteria_at_the_time) : ''));
+      if (t.changes_and_why) L.push('- 前の号から変えたこと・理由: ' + line(t.changes_and_why));
+      if (t.changed_from_previous.length) L.push('- 変えた条件: ' + t.changed_from_previous.join('・') + '（' + t.changed_from_previous.length + 'か所）');
+      if (t.points.length) {
+        L.push('');
+        L.push('| 測った場所 | 設計値 | 実測値 | 差（実測−設計） | 測った道具 | 原因の見立て | 次に変えること |');
+        L.push('|---|---|---|---|---|---|---|');
+        t.points.forEach(function (x) {
+          L.push('| ' + cell(x.label) + (x.dim_no && String(x.label).indexOf(M.circled(x.dim_no)) < 0 ? '（寸法' + M.circled(x.dim_no) + '）' : '') + ' | ' + (x.design_mm == null ? '未入力' : M.formatMm(x.design_mm)) + ' | ' + (x.measured_mm == null ? '未測定' : M.formatMm(x.measured_mm)) + ' | ' + T.fmtDiff(x.diff_mm) + ' | ' + x.method_label + ' | ' + x.cause_label + ' | ' + cell(x.next_change) + ' |');
+        });
+      }
+      var fe = t.feel;
+      L.push('');
+      L.push('- 手ざわり: きつさ ' + (fe.tightness_label || '未記入') + ' / ガタ ' + (fe.wobble_label || '未記入') + ' / 引っかかる所 ' + (fe.snag_place ? line(fe.snag_place) : '未記入') + ' / 反り ' + (fe.warp_label || '未記入') + (fe.memo ? ' / メモ: ' + line(fe.memo) : ''));
+      if (t.photos.length) L.push('- 写真: ' + t.photos.map(function (p) { return p.file + (p.caption ? '（' + line(p.caption) + '）' : ''); }).join('、'));
+      if (t.edits_after_locked.length) L.push('- 固定したあとに直した記録: ' + t.edits_after_locked.length + '回（' + t.edits_after_locked.map(function (e) { return jstString(e.at).replace('（日本時間）', '') + ' ' + line(e.what); }).join(' / ') + '）');
+    });
+    var cmp = json.comparison;
+    if (cmp) {
+      L.push('');
+      L.push('### 比べ表（第' + cmp.from + '号 → 第' + cmp.to + '号）');
+      L.push('| 測った場所 | ' + cmp.from + '号 設計 | ' + cmp.from + '号 実測 | ' + cmp.from + '号 差 | ' + cmp.to + '号 設計 | ' + cmp.to + '号 実測 | ' + cmp.to + '号 差 | 差の動き |');
+      L.push('|---|---|---|---|---|---|---|---|');
+      function mm(v) { return v == null ? '—' : M.formatMm(v); }
+      cmp.rows.forEach(function (r) {
+        L.push('| ' + cell(r.label) + ' | ' + mm(r.from && r.from.design_mm) + ' | ' + mm(r.from && r.from.measured_mm) + ' | ' + T.fmtDiff(r.from ? r.from.diff_mm : null) + ' | ' + mm(r.to && r.to.design_mm) + ' | ' + mm(r.to && r.to.measured_mm) + ' | ' + T.fmtDiff(r.to ? r.to.diff_mm : null) + ' | ' + (r.diff_moved_mm == null ? '—' : T.fmtDiff(r.diff_moved_mm)) + ' |');
+      });
+      cmp.warnings.forEach(function (w) { L.push('- ⚠ ' + line(w)); });
+      if (cmp.hint) L.push('- ' + cmp.hint);
+    }
+    L.push('');
+    L.push('## 10. 設計部長へのお願い');
     json.requests.forEach(function (s, i) { L.push((i + 1) + '. ' + s); });
     L.push('');
-    L.push('## 8. 写真');
+    L.push('### 印刷データを書き出す前のチェックリスト（葵 工事設計部長）');
+    json.designer_checklist.forEach(function (s) { L.push('- [ ] ' + s); });
+    L.push('');
+    L.push('## 11. 写真');
     if (!json.photos.length) L.push('（写真なし）');
     json.photos.forEach(function (p) {
       L.push('- ' + p.file + '（' + p.label_text + (p.caption ? '・' + line(p.caption) : '') + '）→ 矢印入り: ' + p.annotated_file +
@@ -415,7 +617,7 @@
     });
     L.push('');
     L.push('');
-    L.push('## 9. 材料の参考値（Bambu Lab 公式の試験データ）');
+    L.push('## 12. 材料の参考値（Bambu Lab 公式の試験データ）');
     L.push('標準の試験片での値です。実際の部品は形や壁の厚さでもっと弱いことがあります。弱い向き＝層をまたぐ向き（Z）、沿う向き＝XY。');
     L.push('');
     L.push('| 材料 | 曲げ強さ 弱い/沿う (MPa) | 弱い向きは沿う向きの | 曲げ弾性率 弱い/沿う (MPa) | 衝撃 XY (kJ/m²) | 耐熱 (℃) |');
@@ -424,7 +626,7 @@
       L.push('| ' + m.name + ' | ' + m.bend_strength_weak_z + ' / ' + m.bend_strength_along_xy + ' | ' + m.weak_pct_of_xy + '% | ' + m.bend_modulus_weak_z + ' / ' + m.bend_modulus_along_xy + ' | ' + m.impact_xy_kjm2 + ' | ' + m.hdt_c + ' |');
     });
     L.push('');
-    L.push('## 10. 出典');
+    L.push('## 13. 出典');
     json.references.forEach(function (r) { L.push('- ' + r.id + ' ' + r.title + ' ' + r.url); });
     L.push('');
     L.push('---');
@@ -436,20 +638,20 @@
     opts = opts || {};
     var json = buildJson(note, opts);
     var md = buildMarkdown(note, { version: opts.version, json: json });
-    return { json: json, md: md, files: photoFiles(note) };
+    return { json: json, md: md, files: photoFiles(note), trialFiles: trialPhotoFiles(note) };
   }
 
   function safeName(s) {
     var t = String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\s+/g, '_').replace(/^\.+/, '').slice(0, 40);
     return t || 'part';
   }
-  function zipName(note, nowIso) {
+  function zipName(note, nowIso, printNo) {
     var d = new Date(nowIso || Date.now());
     var j = new Date(d.getTime() + 9 * 3600 * 1000); // 日本時間で日付を付ける
     var stamp = j.getUTCFullYear() + pad2(j.getUTCMonth() + 1) + pad2(j.getUTCDate()) + '-' + pad2(j.getUTCHours()) + pad2(j.getUTCMinutes());
-    return 'COCOMI3D_' + safeName(note.name) + '_' + stamp + '.zip';
+    return 'COCOMI3D_' + safeName(note.name) + (printNo ? '_第' + printNo + '号' : '') + '_' + stamp + '.zip';
   }
 
   return { SPEC_SCHEMA_VERSION: SPEC_SCHEMA_VERSION, build: build, buildJson: buildJson, buildMarkdown: buildMarkdown,
-    cautions: cautions, photoFiles: photoFiles, zipName: zipName, safeName: safeName, SCREW: SCREW };
+    noteUpTo: T.noteUpTo, cautions: cautions, photoFiles: photoFiles, trialPhotoFiles: trialPhotoFiles, unansweredList: unansweredList, zipName: zipName, safeName: safeName, SCREW: SCREW };
 });
