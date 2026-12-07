@@ -37,7 +37,8 @@ test('仕様書とAIへのお願い: 未回答は「おまかせ」ではなく�
   assert.match(md, /\| ① \| 60mm \| 内側 \| 未回答 \| 未回答 \|/);
   assert.match(md, /（変えてよいか 未回答。変えず、質問で返してください）/);
   assert.match(md, /合格条件 → 未回答（まだ書かれていません/);
-  assert.match(md, /この部品はロボットのどのあたり？ → 未回答（まだ決まっていません。勝手に決めず、作る前に質問してください）/);
+  // v0.4.0: 長い質問の流れはやめた。答えていない質問（ロボットのどこ？など）は出さない
+  assert.ok(!/ロボットのどのあたり/.test(md), '答えていない質問は仕様書に出さない');
   assert.ok(json.requests.some((r) => /「未回答」「まだ測ってない」.*勝手に決めたり補ったりしないでください/.test(r)));
   assert.ok(!/AIに任せる点/.test(md));
 });
@@ -65,7 +66,7 @@ test('古い寸法（schema 1/2）: 測った道具→出どころ、必ず守�
   const d = m.photos[0].dims;
   assert.deepStrictEqual([d[0].source, d[0].flex, d[1].source, d[1].flex, d[2].source, d[2].flex], ['maker', 'fixed', 'assumed', 'ask', '', 'fixed']);
   assert.strictEqual(d[0].value, 20); assert.strictEqual(d[0].memo, 'm'); assert.strictEqual(d[0].reason, 'mate'); assert.strictEqual(d[0].priority, 'must');
-  assert.strictEqual(m.schema_version, 3);
+  assert.strictEqual(m.schema_version, 4);
   assert.deepStrictEqual(m.brief, { purpose: '', usage: '', criteria: [] }); assert.deepStrictEqual(m.checks, {});
   const n = M.normalizeNote(old); // バックアップ読み込みも同じ
   assert.deepStrictEqual(n.photos[0].dims.map((x) => [x.source, x.flex]), [['maker', 'fixed'], ['assumed', 'ask'], ['', 'fixed']]);
@@ -80,7 +81,7 @@ test('移行は二度かけても同じ（冪等）。新しい版のノート�
   const twice = JSON.parse(JSON.stringify(M.migrateNote(JSON.parse(JSON.stringify(once)))));
   assert.deepStrictEqual(twice, once);
   assert.strictEqual(once.photos[0].dims[0].flex, 'ask');
-  assert.throws(() => M.normalizeNote({ id: 'a', schema_version: 4 }));
+  assert.throws(() => M.normalizeNote({ id: 'a', schema_version: 5 }));
   assert.throws(() => M.normalizeNote({ id: '../x', schema_version: 3 }));
 });
 
@@ -235,7 +236,7 @@ test('仕様書 schema 3: trials / comparison / brief / 前の項目も残る', 
   p1.photos = [{ id: 'ph_a', mime: 'image/jpeg', width: 10, height: 10, caption: '刷ったところ', addedAt: NOW }];
   const p2 = T.addNextPrint(n, NOW); p2.points[0].measuredMm = 60.1; p2.points[0].method = 'caliper';
   const { json, md, trialFiles } = S.build(n, { now: NOW, version: 't' });
-  assert.strictEqual(json.schema_version, 3);
+  assert.strictEqual(json.schema_version, 4);
   ['answers', 'dimensions', 'must_keep', 'ai_free', 'print', 'cautions', 'calculations', 'materials_reference', 'references', 'requests', 'ai_items', 'photos', 'future'].forEach((k) => assert.ok(k in json, k));
   ['source', 'flex', 'priority', 'priority_label', 'tool', 'reason', 'spread_mm', 'photo', 'line_px', 'line_rel'].forEach((k) => assert.ok(k in json.dimensions[0], k));
   assert.ok(json.brief.answered); assert.strictEqual(json.brief.criteria[0].how_to_check, '手で');

@@ -6,14 +6,17 @@
     root.C3DWizard || (typeof require === 'function' ? require('./wizard.js') : null),
     root.C3DCalc || (typeof require === 'function' ? require('./calc.js') : null),
     root.C3DSources || (typeof require === 'function' ? require('./sources.js') : null),
-    root.C3DTrial || (typeof require === 'function' ? require('./trial.js') : null));
+    root.C3DTrial || (typeof require === 'function' ? require('./trial.js') : null),
+    root.C3DLedger || (typeof require === 'function' ? require('./ledger.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = m; else root.C3DSpec = m;
-})(typeof window !== 'undefined' ? window : this, function (M, W, C, SRC, T) {
+})(typeof window !== 'undefined' ? window : this, function (M, W, C, SRC, T, LG) {
   // schema 2: calculations / materials_reference / references / cautions[].basis,sources / dimensions[].reason,spread_mm を追加。
   // schema 1 の項目は全部そのまま残している（古い読み手でも読める）。
   // schema 3: brief（合格条件）/ dimensions[].source,flex / checks / trials（試作記録）/ comparison / designer_checklist / unanswered を追加。
   //   dimensions[].priority は must / ai に加えて pending（まだ測ってない・未回答）が入ることがある。pending は「おまかせ」ではない。
-  var SPEC_SCHEMA_VERSION = 3;
+  // schema 4: status / essentials（5つの必須チェック）/ parts / joints / look / decisions（いきさつ）/ next / open を追加。
+  //   長い質問の流れはやめた。answers には「古い版で答えた質問」だけが入る（答えていない質問は出さない）。
+  var SPEC_SCHEMA_VERSION = 4;
   var CAUTION_NOT_STRENGTH = '「ぶつからない」の確認（ぶつかり確認）は、強さの確認ではありません。ぶつからなくても、力がかかれば折れたり割れたりします。';
   var CAUTION_CALC_ONLY = '計算だけでは、安全や長持ちは証明できません。計算は目安で、試作して測って確かめます。';
 
@@ -202,7 +205,7 @@
       '形を整える前に、なくせる部品やネジ、隣の部品とまとめられる所を先に提案してください。',
       '刷る向きとサポートの有無を提案してください（力の向き・はめる面・見た目も考えて）。',
       '穴やはめあいに入れた補正値を書いてください（試し刷りで調整するため）。',
-      '完成したら、質量（g）と重心の位置（部品の基準点から mm）を書いてください（ロボット全体の重さと重心の計算に使います）。',
+      '完成したら、質量（g）と重心の位置（部品の基準点から mm）を書いてください（全体の重さと重心の計算に使います）。',
       'わからない点や矛盾があれば、作る前に質問で返してください。'
     ];
     var strong = has(note, 'force', 'pull') || has(note, 'force', 'weight') || has(note, 'force', 'impact') || has(note, 'layer', 'across');
@@ -212,8 +215,10 @@
     return r;
   }
 
+  // 古い版の質問の答え（答えたもの・「わからない」を選んだものだけ）。答えていない質問は出さない（質問の流れはやめたため）
   function visibleAnswered(note) {
-    return W.visibleQuestions(note.answers || {}).map(function (q) { return { q: q, a: ans(note, q.id) }; });
+    return W.visibleQuestions(note.answers || {}).map(function (q) { return { q: q, a: ans(note, q.id) }; })
+      .filter(function (x) { return x.a && (W.isAnswered(x.a) || x.a.unknown); });
   }
 
   // 「相談してよい点」と「まだ決まっていない点」。未回答を「おまかせ」にしない（勝手に決めず、質問で返してもらう）。
@@ -232,6 +237,7 @@
       else if (x.a.unknown) items.push(t + ' → わからない（本人が「わからない」と選んだ。案と理由を添えて提案してください）' + (x.a.text ? '（メモ: ' + line(x.a.text) + '）' : ''));
     });
     if (M.briefIsEmpty(note.brief)) items.push('合格条件 → 未回答（まだ書かれていません。合格の基準が決まっていないので、作る前に質問してください）');
+    ((note.open) || []).forEach(function (o) { if (o && !o.done && String(o.text || '').trim()) items.push(line(o.text) + ' → まだ決まっていません（勝手に決めず、作る前に質問してください）'); });
     items.push('上に書いていない形や寸法（肉厚、角の丸み、補強のリブ、肉抜きなど）');
     return items;
   }
@@ -248,7 +254,7 @@
       if (M.dimFlex(d) === 'unmeasured') out.push({ kind: 'dim_unmeasured', no: d.no, what: '寸法' + M.circled(d.no) + ' まだ測ってない' });
       if (d.value == null) out.push({ kind: 'dim_value', no: d.no, what: '寸法' + M.circled(d.no) + ' 長さ未入力' });
     });
-    visibleAnswered(note).forEach(function (x) { if (!x.a || !W.isAnswered(x.a)) out.push({ kind: 'question', id: x.q.id, what: x.q.title.replace(/（いくつでも）/, '') }); });
+    ((note.open) || []).forEach(function (o) { if (o && !o.done && String(o.text || '').trim()) out.push({ kind: 'open', what: String(o.text).slice(0, 300) }); });
     return out;
   }
 
@@ -369,8 +375,30 @@
     };
   }
 
+  // ---------- 台帳（schema 4） ----------
+  function ledgerJson(note) {
+    var n = LG.migrate(JSON.parse(JSON.stringify(note)));   // 元のノートは変えない
+    return {
+      status: { code: LG.status(n), label: LG.statusText(n), auto: !n.status },
+      essentials: LG.essentials(n).map(function (e) { return { id: e.id, label: e.label, done: e.done }; }),
+      parts: n.parts.map(function (p) { return { name: p.name, shape: p.shape, shape_label: LG.shapeLabel(p.shape), make: p.make, make_label: LG.makeLabel(p.make), memo: p.memo }; }),
+      curve_note: n.parts.some(function (p) { return p.shape === 'curve'; }) ? LG.CURVE_NOTE : '',
+      no_joints: n.noJoints,
+      joints: n.joints.map(function (j) {
+        var g = LG.gapJudge(j);
+        return { name: j.name, kind: j.kind, kind_label: LG.jointKindLabel(j.kind), a: { name: j.aName, mm: j.aMm, source: j.aSource }, b: { name: j.bName, mm: j.bMm, source: j.bSource },
+          gap_mm: g.g, gap_target_mm: { min: j.gapMin, max: j.gapMax }, gap_judge: g.judge, gap_judge_text: g.text, flex: j.flex, flex_label: M.flexLabel(j.flex), memo: j.memo };
+      }),
+      look: n.lookOn ? n.look : null,
+      next: n.next.filter(function (x) { return !x.done && x.text; }).map(function (x) { return { who: x.who, who_label: LG.whoLabel(x.who), text: x.text }; }),
+      open: n.open.filter(function (x) { return !x.done && x.text; }).map(function (x) { return x.text; }),
+      decisions: LG.sortedDecisions(n).reverse().map(function (d) { return { at: d.at, who: d.who, who_label: LG.whoLabel(d.who, d.whoName), kind: d.kind, kind_label: LG.kindLabel(d.kind), text: d.text, why: d.why, voided: d.voided, void_why: d.voidWhy }; })
+    };
+  }
+
   function buildJson(note, opts) {
     opts = opts || {};
+    var lj = ledgerJson(note);
     var files = filesById(note);
     var answers = {};
     visibleAnswered(note).forEach(function (x) {
@@ -422,6 +450,8 @@
       comparison: comparisonJson(note),
       designer_checklist: designerChecklist(note),
       unanswered: unansweredList(note),
+      status: lj.status, essentials: lj.essentials, parts: lj.parts, curve_note: lj.curve_note, no_joints: lj.no_joints, joints: lj.joints,
+      look: lj.look, next: lj.next, open: lj.open, decisions: lj.decisions,
       notices: { interference_is_not_strength: CAUTION_NOT_STRENGTH, calculation_is_not_proof: CAUTION_CALC_ONLY },
       print: {
         printer: 'Bambu Lab P2S',
@@ -453,12 +483,12 @@
     function A(id, label) {
       var q = W.byId(id); var a = ans(note, id);
       var vis = W.visibleQuestions(note.answers || {}).some(function (x) { return x.id === id; });
-      if (!vis) return;
+      if (!vis || !a || !(W.isAnswered(a) || a.unknown)) return;
       L.push('- ' + label + ': ' + line(W.answerText(q, a, M.circled)));
     }
     L.push('# 部品仕様書: ' + line(note.name));
     L.push('');
-    L.push('> COCOMI3D設計ノート ' + (opts.version || '') + ' で作成 / ' + jstString(json.created_at) + ' / spec schema_version ' + SPEC_SCHEMA_VERSION + '（2で計算・理由・出典、3で合格条件・出どころ・確かめるブロック・試作記録を追加。1・2の項目はそのまま）');
+    L.push('> COCOMI3D設計ノート ' + (opts.version || '') + ' で作成 / ' + jstString(json.created_at) + ' / spec schema_version ' + SPEC_SCHEMA_VERSION + '（2で計算・理由・出典、3で合格条件・出どころ・確かめるブロック・試作記録、4で台帳（いきさつ・部品・つなぎ目・見た目）を追加。前の項目はそのまま）');
     L.push('> この spec.md・spec.json・photos/ の写真はセットです。寸法の矢印は photos/*_arrows.png を見てください。単位はすべて mm。');
     L.push('');
     L.push('## 1. 合格条件（先に決めたこと）');
@@ -471,7 +501,34 @@
       else { L.push('- 合格の基準:'); br.criteria.forEach(function (c, i) { L.push('  ' + (i + 1) + '. ' + line(c.text) + (c.how_to_check ? '（確かめ方: ' + line(c.how_to_check) + '）' : '')); }); }
     }
     L.push('');
-    L.push('## 2. どんな部品か');
+    L.push('## 2. どんな物か（台帳から）');
+    L.push('- 状態: ' + json.status.label);
+    L.push('- 5つの必須チェック: ' + json.essentials.map(function (e) { return (e.done ? '✓' : '□') + e.label; }).join(' / '));
+    L.push('- 次にやること: ' + (json.next.length ? json.next.map(function (x) { return x.who_label + '「' + line(x.text) + '」'; }).join('、') : '（まだ決めていない）'));
+    L.push('- まだ決まっていないこと: ' + (json.open.length ? json.open.map(line).join('、') + '（おまかせではありません。勝手に決めず質問してください）' : '（なし）'));
+    if (json.parts.length) {
+      L.push('');
+      L.push('### 部品');
+      json.parts.forEach(function (p) { L.push('- ' + line(p.name) + '（' + p.shape_label + '・作り方: ' + p.make_label + '）' + (p.memo ? ' ' + line(p.memo) : '')); });
+      if (json.curve_note) L.push('- ⚠ ' + json.curve_note);
+    }
+    L.push('');
+    L.push('### つなぎ目（部品どうしがくっつく所）');
+    if (!json.joints.length) L.push(json.no_joints ? '（つなぎ目なし）' : '（未回答: つなぎ目があるかどうか、まだ決まっていません）');
+    else {
+      L.push('| つなぎ目 | 種類 | A | B | すき間（A−B） | ねらい | 判定 | 変えてよさ | メモ |');
+      L.push('|---|---|---|---|---|---|---|---|---|');
+      json.joints.forEach(function (j) {
+        function side(x) { return cell(x.name || '—') + ' ' + (x.mm == null ? '—' : M.formatMm(x.mm)) + (x.source ? '（' + M.sourceLabel(x.source) + '）' : ''); }
+        L.push('| ' + cell(j.name || '—') + ' | ' + j.kind_label + ' | ' + side(j.a) + ' | ' + side(j.b) + ' | ' + (j.gap_mm == null ? '—' : M.formatMm(j.gap_mm)) + ' | ' + (j.gap_target_mm.min == null ? '?' : j.gap_target_mm.min) + '〜' + (j.gap_target_mm.max == null ? '?' : j.gap_target_mm.max) + 'mm | ' + j.gap_judge_text + ' | ' + (j.flex ? j.flex_label : '未回答') + ' | ' + cell(j.memo) + ' |');
+      });
+    }
+    if (json.look) {
+      L.push('');
+      L.push('### 見た目を大事にするところ');
+      [['mood', '雰囲気'], ['refs', '参考の絵'], ['place', '置き場所・見る向き'], ['size', '大きさ'], ['keep', 'ゆずれない所'], ['free', 'おまかせにする所']].forEach(function (k) { L.push('- ' + k[1] + ': ' + (json.look[k[0]] ? line(json.look[k[0]]) : '未回答')); });
+    }
+    if (json.answers && Object.keys(json.answers).length) { L.push(''); L.push('### 古い版の質問の答え（答えたものだけ）'); }
     A('what', '部品'); A('needPart', '本当に要る？'); A('attach', '付ける相手'); A('fix', '留め方'); A('screw', 'ネジ'); A('screwHole', 'ネジの効かせ方');
     A('move', '動き'); A('position', 'ロボットのどこ'); A('range', '動く範囲'); A('pinch', '指がはさまる所'); A('force', '力'); A('forceDetail', '力の向き・大きさ'); A('layer', '積み重ねの向きに力？'); A('wire', 'ワイヤー'); A('clearance', '隣とのすき間'); A('fit', 'はめあい');
     L.push('');
@@ -602,6 +659,10 @@
       cmp.warnings.forEach(function (w) { L.push('- ⚠ ' + line(w)); });
       if (cmp.hint) L.push('- ' + cmp.hint);
     }
+    L.push('');
+    L.push('### いきさつ（だれが決めたか・古い順）');
+    if (!json.decisions.length) L.push('（まだなし）');
+    json.decisions.forEach(function (d) { L.push('- ' + jstString(d.at).replace('（日本時間）', '') + ' ' + d.who_label + '【' + d.kind_label + '】' + (d.voided ? '（取り消し' + (d.void_why ? ': ' + line(d.void_why) : '') + '）' : '') + line(d.text) + (d.why ? ' — 理由: ' + line(d.why) : '')); });
     L.push('');
     L.push('## 10. 設計部長へのお願い');
     json.requests.forEach(function (s, i) { L.push((i + 1) + '. ' + s); });

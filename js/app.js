@@ -1,14 +1,17 @@
-// COCOMI3D設計ノート - 画面の進行（ホーム・ノート・写真・質問・仕様書・バックアップ）。
+// COCOMI3D設計ノート - 画面の進行（いちらん・この件・写真・せってい・仕様書・バックアップ）。v0.4.0 から台帳型（長い質問の流れはやめた）。
 // ユーザーが入れた文字は必ず textContent で表示する（innerHTML には入れない）。保存は端末の IndexedDB だけ。
 'use strict';
 (function () {
   var P = window.C3DProfile, M = window.C3DModel, W = window.C3DWizard, S = window.C3DSpec;
   var Z = window.C3DZipper, DB = window.C3DDB, DR = window.C3DDraw, ED = window.C3DEditor;
   var C = window.C3DCalc, CV = window.C3DCalcView, T = window.C3DTrial, GV = window.C3DGoalView, TV = window.C3DTrialView;
-  var TABS = ['goal', 'photos', 'wizard', 'checks', 'calc', 'trial', 'spec'];
-  var PANELS = { goal: 'panelGoal', photos: 'panelPhotos', wizard: 'panelWizard', checks: 'panelChecks', calc: 'panelCalc', trial: 'panelTrial', spec: 'panelSpec' };
-  var MAX_SIDE = 3000;
-  var st = { note: null, printNo: 0, tab: 'goal', urls: [], imgs: {}, saveT: 0, sheetDim: null, sheetNew: false, lastTool: 'caliper', busy: false };
+  var L = window.C3DLedger, LV = window.C3DLedgerView;
+  var TABS = ['top', 'log', 'goal', 'parts', 'dims', 'checks', 'trial', 'compare', 'calc', 'gallery', 'spec', 'aoi'];
+  var PANELS = { top: 'panelTop', log: 'panelLog', goal: 'panelGoal', parts: 'panelParts', dims: 'panelPhotos', checks: 'panelChecks', trial: 'panelTrial', compare: 'panelCompare', calc: 'panelCalc', gallery: 'panelGallery', spec: 'panelSpec', aoi: 'panelAoi' };
+  var OLD_TABS = { photos: 'dims', wizard: 'top' };   // 古いブックマーク（v0.3.0 までのタブ名）
+  var MAX_SIDE = 1600, JPEG_Q = 0.82;   // 写真は長いほう1600px・約0.3MBに小さくして保存（アキヤさんと決めた）
+  var MIG_KEY = 'c3d.migbackup.v3' + ((window.C3DProfile && window.C3DProfile.staging) ? '_stg' : '');
+  var st = { note: null, printNo: 0, tab: 'top', filter: 'all', urls: [], imgs: {}, saveT: 0, sheetDim: null, sheetNew: false, lastTool: 'caliper', busy: false };
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -26,15 +29,29 @@
   // 画面ごとのファイル（goalview.js / trialview.js）に渡す道具
   var api = {
     note: function () { return st.note; }, touch: function () { touch(); }, flush: function () { return flush(); }, toast: function (m) { toast(m); },
-    goTab: function (t) { goTab(t); }, importImage: function (f) { return importFile(f); }
+    goTab: function (t) { goTab(t); }, importImage: function (f) { return importFile(f); },
+    photoUrl: function (id) { return photoUrl(id); },
+    openEditor: function (p) { openEditor(p); },
+    openPrint: function (no) { TV.select(no); goTab('trial'); },
+    addNotePhotos: function (files) { addPhotos(files, function () { setTab(st.tab); }); },
+    replaceNote: function (obj) { var n = M.migrateNote(obj); n.updatedAt = new Date().toISOString(); st.note = n; return DB.putNote(n).then(function () { refreshHead(); }); },
+    refreshHead: function () { refreshHead(); }
   };
+  // 写真のURL（画面を切りかえるときに clearUrls でまとめて片づける）
+  function photoUrl(id) {
+    return DB.getPhoto(id).then(function (b) { if (!b) return ''; var u = URL.createObjectURL(b); st.urls.push(u); return u; }).catch(function () { return ''; });
+  }
+  function refreshHead() {
+    var n = st.note; if (!n) return;
+    var b = $('noteStatus'); var x = LV.statusBadge(n); b.className = x.className; b.textContent = x.textContent;
+  }
 
   // ---------- 保存 ----------
   function touch() {
     if (!st.note) return;
     st.note.updatedAt = new Date().toISOString();
     clearTimeout(st.saveT);
-    st.saveT = setTimeout(flush, 250);
+    st.saveT = setTimeout(function () { refreshHead(); return flush(); }, 250);
   }
   function flush() {
     clearTimeout(st.saveT); st.saveT = 0;
@@ -79,11 +96,11 @@
       ctx.drawImage(r.img, 0, 0, cw, ch);
       URL.revokeObjectURL(r.url);
       return new Promise(function (res, rej) {
-        c.toBlob(function (b) { if (b) res({ blob: b, w: cw, h: ch }); else rej(new Error('画像を保存できませんでした')); }, 'image/jpeg', 0.9);
+        c.toBlob(function (b) { if (b) res({ blob: b, w: cw, h: ch }); else rej(new Error('画像を保存できませんでした')); }, 'image/jpeg', JPEG_Q);
       });
     });
   }
-  function addPhotos(files) {
+  function addPhotos(files, after) {
     if (!st.note || !files || !files.length) return;
     var list = Array.prototype.slice.call(files, 0, 20);
     var n = st.note, added = 0, failed = 0;
@@ -99,14 +116,21 @@
     });
     toast('写真を読み込んでいます…');
     seq.then(function () { touch(); return flush(); }).then(function () {
-      renderPhotos();
+      if (after) after(); else renderPhotos();
       toast(added + '枚追加しました' + (failed ? '（' + failed + '枚は読めませんでした）' : '') + '。写真を押すと寸法を書き込めます');
     });
   }
 
   // ---------- ホーム ----------
   function showScreen(id) {
-    ['screenHome', 'screenNote', 'screenEditor'].forEach(function (s) { $(s).hidden = s !== id; });
+    ['screenHome', 'screenNote', 'screenEditor', 'screenSettings'].forEach(function (s) { $(s).hidden = s !== id; });
+    $('bottomNav').hidden = id === 'screenEditor';
+    var cur = id === 'screenHome' ? 'list' : (id === 'screenSettings' ? 'set' : (id === 'screenNote' ? (st.tab === 'gallery' ? 'photos' : 'proj') : ''));
+    document.querySelectorAll('#bottomNav [data-nav]').forEach(function (b) {
+      var k = b.getAttribute('data-nav');
+      if (k === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      if (k === 'proj' || k === 'photos') b.disabled = !st.lastId;
+    });
   }
   function clearUrls() { st.urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) { /* 無視 */ } }); st.urls = []; }
   function renderHome() {
@@ -114,67 +138,82 @@
     return DB.listNotes().then(function (notes) {
       var ul = $('noteList'); ul.textContent = '';
       $('noteEmpty').hidden = notes.length > 0;
-      notes.forEach(function (n) {
-        var li = el('li', 'note-item');
-        var img = el('img', 'thumb'); img.alt = ''; li.appendChild(img);
-        if (n.photos && n.photos[0]) DB.getPhoto(n.photos[0].id).then(function (b) { if (b) { var u = URL.createObjectURL(b); st.urls.push(u); img.src = u; } });
-        var info = el('div', 'info');
-        info.appendChild(el('div', 'name', n.name));
-        var dims = M.allDims(n).length;
-        info.appendChild(el('div', 'meta', '写真' + (n.photos || []).length + '枚・寸法' + dims + 'か所・更新 ' + fmtDate(n.updatedAt)));
-        li.appendChild(info);
-        var b = el('button', 'btn primary', '開く'); b.type = 'button';
-        b.setAttribute('aria-label', n.name + ' を開く');
-        b.addEventListener('click', function () { location.hash = '#note/' + encodeURIComponent(n.id) + '/' + (M.briefIsEmpty(n.brief) && !(n.photos || []).length ? 'goal' : 'photos'); });
-        li.appendChild(b);
-        ul.appendChild(li);
+      var cnt = { all: notes.length, active: 0, done: 0 };
+      // 一覧用に、保存データには触らず写しを今の形にそろえる（古いノートも）
+      var views = notes.map(function (raw) { try { return M.migrateNote(JSON.parse(JSON.stringify(raw))); } catch (e) { console.warn('[home] 読めないノート', raw && raw.id); return null; } }).filter(Boolean);
+      views.forEach(function (n) { if (L.status(n) === 'done') cnt.done++; else cnt.active++; });
+      cnt.all = views.length;
+      document.querySelectorAll('#homeFilter [data-filter]').forEach(function (b) {
+        var k = b.getAttribute('data-filter');
+        b.setAttribute('aria-pressed', String(k === st.filter));
+        b.textContent = { all: 'ぜんぶ', active: 'やり取り中', done: '完成' }[k] + ' ' + cnt[k];
+      });
+      views.forEach(function (raw) {
+        var stt = L.status(raw);
+        if (st.filter === 'active' && stt === 'done') return;
+        if (st.filter === 'done' && stt !== 'done') return;
+        ul.appendChild(LV.homeItem(api, raw, function (n) { location.hash = '#note/' + encodeURIComponent(n.id) + '/top'; }));
       });
     }).catch(function (e) { toast(e.message || String(e)); });
   }
 
   // ---------- 画面の切り替え（#note/<id>/<tab>） ----------
   function route() {
-    var m = /^#note\/([^/]+)(?:\/(goal|photos|wizard|checks|calc|trial|spec))?$/.exec(location.hash || '');
+    var h = location.hash || '';
+    if (h === '#settings') {
+      flush(); st.note = null; ED.close(); dropImgCache(); closeSheet(); clearUrls();
+      showScreen('screenSettings'); renderSettings();
+      return;
+    }
+    var m = /^#note\/([^/]+)(?:\/([a-z]+))?$/.exec(h);
     if (!m) {
       flush(); st.note = null; ED.close(); dropImgCache(); closeSheet();
       showScreen('screenHome'); renderHome();
       return;
     }
     var id = decodeURIComponent(m[1]);
-    var tab = m[2] || 'goal';
+    var tab = OLD_TABS[m[2]] || m[2] || 'top';
+    if (TABS.indexOf(tab) < 0) tab = 'top';
     var p = st.note && st.note.id === id ? Promise.resolve(st.note) : flush().then(function () { dropImgCache(); return DB.getNote(id); });
     p.then(function (n) {
-      if (!n) { toast('ノートが見つかりません'); location.hash = ''; return; }
-      if (!st.note || n.id !== st.note.id) st.printNo = 0;   // 別のノートに移ったら「第N号まで」の選択はやめる
-      if (n !== st.note) n = M.migrateNote(n); // schema 1 のノートに、計算・理由の欄を足す（保存は直したときだけ）
-      st.note = n;
+      if (!n) { toast('見つかりません'); location.hash = ''; return; }
+      if (!st.note || n.id !== st.note.id) st.printNo = 0;   // 別の件に移ったら「第N号まで」の選択はやめる
+      if (n !== st.note) n = M.migrateNote(n); // 古いノート（schema 1〜3）に足りない欄を足す（保存は直したときだけ）
+      st.note = n; st.lastId = n.id;
       ED.close(); closeSheet();
-      showScreen('screenNote');
       $('noteName').value = n.name;
+      refreshHead();
       setTab(tab);
+      showScreen('screenNote');
     });
   }
   function setTab(tab) {
     st.tab = tab;
+    clearUrls();
     TABS.forEach(function (t) {
       var b = $('tab-' + t); b.setAttribute('aria-selected', String(t === tab)); b.tabIndex = t === tab ? 0 : -1;
       $(PANELS[t]).hidden = t !== tab;
     });
     var sel = $('tab-' + tab); if (sel && sel.scrollIntoView) { try { sel.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* 無視 */ } }
+    if (tab === 'top') LV.renderTop(api);
+    if (tab === 'log') LV.renderLog(api);
     if (tab === 'goal') GV.renderGoal(api);
-    if (tab === 'photos') renderPhotos();
-    if (tab === 'wizard') renderWizard();
+    if (tab === 'parts') LV.renderParts(api);
+    if (tab === 'dims') renderPhotos();
     if (tab === 'checks') GV.renderChecks(api);
-    if (tab === 'calc') renderCalc();
     if (tab === 'trial') TV.render(api);
+    if (tab === 'compare') TV.renderCompare(api);
+    if (tab === 'calc') renderCalc();
+    if (tab === 'gallery') LV.renderGallery(api);
     if (tab === 'spec') renderSpec();
+    if (tab === 'aoi') LV.renderAoi(api);
+    refreshHead();
   }
   function goTab(tab) { if (st.note) location.hash = '#note/' + encodeURIComponent(st.note.id) + '/' + tab; window.scrollTo(0, 0); }
 
   // ---------- ① 写真と寸法 ----------
   function renderPhotos() {
     var n = st.note; if (!n) return;
-    clearUrls();
     $('goalNudge').hidden = !M.briefIsEmpty(n.brief);
     var ul = $('photoList'); ul.textContent = '';
     $('photoEmpty').hidden = n.photos.length > 0;
@@ -213,26 +252,35 @@
   function renderDimSummary() {
     var box = $('dimSummary'); box.textContent = '';
     var all = M.allDims(st.note);
-    if (!all.length) { box.appendChild(el('p', 'empty', 'まだ寸法がありません。写真の「✏ 寸法を書く」で、測りたい所を指でなぞってね。')); return; }
+    if (!all.length) { box.appendChild(el('p', 'empty', 'まだ寸法がありません。下の写真の「✏ 寸法を書く」で、測りたい所を指でなぞってね。')); return; }
+    var card = el('div', 'card dimcards');
     all.forEach(function (x) {
-      var d = x.dim;
-      var pr = M.dimPriority(d);
-      var row = el('div', 'dim-row' + (pr === 'ai' ? ' ai' : (pr === 'pending' ? ' pend' : '')));
-      row.appendChild(el('span', 'no', M.circled(d.no)));
-      var mid = el('div');
-      var top = el('div', null, M.formatMm(d.value) + ' ' + M.dimKindLabel(d.kind) + '（' + (x.photoIndex + 1) + '枚目・' + M.photoLabelShort(x.photo.label) + '）');
-      top.appendChild(el('span', 'tag' + (pr === 'ai' ? ' ai' : (pr === 'pending' ? ' pend' : '')), M.dimFlex(d) ? M.flexLabel(M.dimFlex(d)) : '変えてよさ: 未回答'));
-      top.appendChild(el('span', 'tag basis' + (d.source ? ' src' : ' pend'), d.source ? M.sourceLabel(d.source) : '出どころ: 未回答'));
-      mid.appendChild(top);
-      if (pr === 'must' && d.reason) mid.appendChild(el('div', 'd-memo', '守る理由: ' + M.reasonLabel(d.reason)));
-      if (d.memo || d.source === 'measured') mid.appendChild(el('div', 'd-memo', (d.source === 'measured' ? M.toolLabel(d.tool) + (d.spread != null ? '・3回の差 ' + d.spread + 'mm' : '') : '') + (d.memo ? (d.source === 'measured' ? '・' : '') + d.memo : '')));
+      var d = x.dim, pr = M.dimPriority(d), f = M.dimFlex(d);
+      var row = el('div', 'dimc ' + pr);
+      row.appendChild(el('span', 'num', M.circled(d.no)));
+      var mid = el('div', 'mid');
+      mid.appendChild(el('div', 'nm', M.dimKindLabel(d.kind)));
+      var tags = el('div', 'tags');
+      tags.appendChild(el('span', 'tag' + (pr === 'ai' ? ' ai' : (pr === 'pending' ? ' pend' : '')), f ? M.flexLabel(f) : '変えてよさ: 未回答'));
+      tags.appendChild(el('span', 'tag src' + (d.source ? '' : ' none'), d.source ? M.sourceLabel(d.source) : '出どころ: 未回答'));
+      mid.appendChild(tags);
+      var why = [];
+      if (d.memo) why.push(d.memo);
+      if (pr === 'must' && d.reason) why.push('守る理由: ' + M.reasonLabel(d.reason));
+      if (d.source === 'measured') why.push(M.toolLabel(d.tool) + (d.spread != null ? '・3回の差 ' + d.spread + 'mm' : ''));
+      why.push((x.photoIndex + 1) + '枚目の写真（' + M.photoLabelShort(x.photo.label) + '）');
+      mid.appendChild(el('div', 'why', why.join(' ／ ')));
       row.appendChild(mid);
-      var b = el('button', 'btn', '直す'); b.type = 'button';
+      var right = el('div', 'right');
+      right.appendChild(el('div', 'val', d.value == null ? '—' : M.formatMm(d.value)));
+      var b = el('button', 'btn mini', '直す'); b.type = 'button';
       b.setAttribute('aria-label', '寸法' + M.circled(d.no) + 'を直す');
       b.addEventListener('click', function () { openEditor(x.photo, d); });
-      row.appendChild(b);
-      box.appendChild(row);
+      right.appendChild(b);
+      row.appendChild(right);
+      card.appendChild(row);
     });
+    box.appendChild(card);
   }
   function deletePhoto(p) {
     if (!confirm('この写真と、写真に書いた寸法（' + (p.dims || []).length + 'か所）を削除します。よろしいですか？')) return;
@@ -256,7 +304,7 @@
       if (dimToEdit) { var s = ED.state(); s.selected = dimToEdit.id; ED.redraw(); openSheet(dimToEdit, false, photo); }
     }).catch(function (e) { toast(e.message || String(e)); });
   }
-  function closeEditor() { closeSheet(); ED.close(); flush(); showScreen('screenNote'); setTab('photos'); }
+  function closeEditor() { closeSheet(); ED.close(); flush(); setTab('dims'); showScreen('screenNote'); }
 
   // ---------- 寸法シート ----------
   function fillSheetOptions() {
@@ -321,94 +369,10 @@
     closeSheet(); touch(); ED.deselect(); ED.redraw();
   }
 
-  // ---------- ② 質問 ----------
-  function wzList() { return W.visibleQuestions(st.note.answers); }
-  function wzAns(q) {
-    var a = st.note.answers[q.id];
-    if (!a) { a = { choice: q.type === 'multi' ? [] : null, text: '', dims: [], unknown: false }; st.note.answers[q.id] = a; }
-    return a;
-  }
-  function renderWizard(focus) {
-    var n = st.note; var list = wzList();
-    if (n.wizardPos >= list.length) n.wizardPos = list.length - 1;
-    if (n.wizardPos < 0) n.wizardPos = 0;
-    var q = list[n.wizardPos]; var a = wzAns(q);
-    $('wzCount').textContent = '質問 ' + (n.wizardPos + 1) + ' / ' + list.length;
-    $('wzBar').style.width = Math.round((n.wizardPos + 1) / list.length * 100) + '%';
-    $('wzTitle').textContent = q.title;
-    $('wzHelp').textContent = q.help || '';
-    $('wzHelp').hidden = !q.help;
-    var box = $('wzChoices'); box.textContent = '';
-    box.setAttribute('aria-label', q.title);
-    (q.choices || []).forEach(function (c) {
-      var b = el('button', 'choice', c[1]); b.type = 'button';
-      var sel = Array.isArray(a.choice) ? a.choice.indexOf(c[0]) >= 0 : a.choice === c[0];
-      b.setAttribute('aria-pressed', String(!!sel));
-      b.addEventListener('click', function () {
-        a.unknown = false;
-        if (q.type === 'multi') {
-          if (!Array.isArray(a.choice)) a.choice = [];
-          var i = a.choice.indexOf(c[0]);
-          if (i >= 0) a.choice.splice(i, 1); else a.choice.push(c[0]);
-        } else a.choice = a.choice === c[0] ? null : c[0];
-        touch(); renderWizard();
-      });
-      box.appendChild(b);
-    });
-    box.hidden = !(q.choices && q.choices.length);
-    var ex = $('wzExtra'); ex.textContent = '';
-    ex.hidden = q.id !== 'material';
-    if (q.id === 'material') ex.appendChild(CV.materialTable());
-    $('wzUnknown').setAttribute('aria-pressed', String(!!a.unknown));
-    $('wzTextWrap').hidden = q.allowText === false;
-    $('wzTextLabel').textContent = q.textLabel || 'メモ（自由に）';
-    if (document.activeElement !== $('wzText')) $('wzText').value = a.text || '';
-    var dw = $('wzDimsWrap'); dw.hidden = !q.allowDims;
-    if (q.allowDims) {
-      $('wzDimsLabel').textContent = (q.dimsLabel || '関係する寸法番号') + '（写真の①②…を押して付ける）';
-      var chips = $('wzDims'); chips.textContent = '';
-      var all = M.allDims(n);
-      if (!all.length) chips.appendChild(el('span', 'none', '写真に寸法を書くと、ここで番号を選べます'));
-      all.forEach(function (x) {
-        var d = x.dim;
-        var c = el('button', 'chip', M.circled(d.no) + ' ' + M.formatMm(d.value) + ' ' + M.dimKindLabel(d.kind)); c.type = 'button';
-        c.setAttribute('aria-pressed', String(a.dims.indexOf(d.no) >= 0));
-        c.addEventListener('click', function () {
-          var i = a.dims.indexOf(d.no);
-          if (i >= 0) a.dims.splice(i, 1); else a.dims.push(d.no);
-          a.dims.sort(function (x1, x2) { return x1 - x2; });
-          touch(); renderWizard();
-        });
-        chips.appendChild(c);
-      });
-    }
-    $('wzPrev').disabled = n.wizardPos === 0;
-    $('wzNext').textContent = n.wizardPos === list.length - 1 ? '仕様書を見る →' : '次の質問 →';
-    // 一覧
-    var ol = $('wzSummary'); ol.textContent = '';
-    list.forEach(function (qq, i) {
-      var li = el('li', i === n.wizardPos ? 'cur' : '');
-      var b = el('button'); b.type = 'button';
-      b.appendChild(el('span', 'q', (i + 1) + '. ' + qq.title));
-      var aa = n.answers[qq.id];
-      b.appendChild(el('span', 'a' + (W.isAnswered(aa) ? '' : ' todo'), W.answerText(qq, aa, M.circled)));
-      b.addEventListener('click', function () { n.wizardPos = i; touch(); renderWizard(true); });
-      li.appendChild(b); ol.appendChild(li);
-    });
-    if (focus) { try { $('wzTitle').focus({ preventScroll: false }); } catch (e) { /* 無視 */ } }
-  }
-  function wzMove(delta) {
-    var n = st.note; var list = wzList();
-    if (delta > 0 && n.wizardPos >= list.length - 1) { flush(); goTab('spec'); return; }
-    n.wizardPos = Math.max(0, Math.min(list.length - 1, n.wizardPos + delta));
-    touch(); renderWizard(true);
-    var t = $('panelWizard'); if (t.scrollIntoView) t.scrollIntoView({ block: 'start' });
-  }
-
   // ---------- ③ 計算（お試し） ----------
   function renderCalc() {
     CV.render($('calcHost'), st.note, touch);
-    on('cvNext', 'click', function () { flush(); goTab('trial'); });
+    var nx = $('cvNext'); if (nx) nx.onclick = function () { flush(); goTab('trial'); };
   }
 
   // ---------- ④ 仕様書 ----------
@@ -583,9 +547,10 @@
   }
   function createSample() {
     var r = T.sampleBoxCase();
+    var note = M.migrateNote(r.note);   // 部品・つなぎ目などに ID を付けてそろえる
     drawSketch(r.sketch).then(function (blob) { return DB.putPhoto(r.photo.id, blob); })
-      .then(function () { return DB.putNote(r.note); })
-      .then(function () { st.note = r.note; location.hash = '#note/' + encodeURIComponent(r.note.id) + '/goal'; toast('練習ノートを作りました。上から順番に見ていこう'); })
+      .then(function () { return DB.putNote(note); })
+      .then(function () { st.note = note; location.hash = '#note/' + encodeURIComponent(note.id) + '/top'; toast('練習の件を作りました。まず「まとめ」を見てね'); })
       .catch(function (err) { toast('作れませんでした: ' + (err && err.message || err)); });
   }
 
@@ -602,6 +567,32 @@
     });
   }
 
+  // ---------- せってい・移行前の控え ----------
+  // v0.3.0 までのノート（schema 3 以下）があれば、開く前に「移行前の控え」を端末に1回だけ残す（写真は変えないので入れない）。
+  // 開いただけでは保存し直さない（直したときだけ schema 4 で保存）。
+  function makeMigBackup() {
+    return DB.listNotes().then(function (notes) {
+      var old = notes.filter(function (n) { return !(Number(n.schema_version) >= M.SCHEMA_VERSION); });
+      if (!old.length) return;
+      var have = null; try { have = localStorage.getItem(MIG_KEY); } catch (e) { /* 使えない端末 */ }
+      if (have) return;
+      var data = { format: 'cocomi3d-note-backup', schema_version: 3, app: P.appName, app_version: P.version, kind: 'before-v0.4.0', exported_at: new Date().toISOString(), notes: old, photos: [] };
+      try { localStorage.setItem(MIG_KEY, JSON.stringify(data)); } catch (e) { console.warn('[mig] 控えを端末に残せませんでした', e && e.name); st.migFailed = true; }
+    }).catch(function () { /* 一覧が読めないときは何もしない */ });
+  }
+  function migData() { try { var t = localStorage.getItem(MIG_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  function renderSettings() {
+    var d = migData();
+    $('migWrap').hidden = !d && !st.migFailed;
+    $('migText').textContent = d ? 'v0.4.0 にする前のノート ' + d.notes.length + '件の控えを、この端末に残してあります（' + fmtDate(d.exported_at) + '）。写真は元のまま残っています。' : (st.migFailed ? '移行前の控えを端末に残せませんでした。上の「全部をバックアップに保存」で控えを取ってね。' : '');
+    $('btnMigBackup').hidden = !d;
+  }
+  function downloadMigBackup() {
+    var d = migData(); if (!d) return;
+    downloadBlob(new Blob([JSON.stringify(d)], { type: 'application/json' }), 'COCOMI3D_before_v0.4.0' + (P.staging ? '_stg' : '') + '.json');
+    toast('移行前の控えを保存しました（「バックアップファイルを読み込む」で戻せます）');
+  }
+
   // ---------- 起動 ----------
   function init() {
     $('verText').textContent = P.appName + ' ' + P.version + '・保存先: この端末（' + P.dbName + '）';
@@ -610,7 +601,7 @@
       e.preventDefault();
       var name = $('newNoteName').value.trim();
       var n = M.newNote(name);
-      DB.putNote(n).then(function () { $('newNoteName').value = ''; st.note = n; location.hash = '#note/' + encodeURIComponent(n.id) + '/goal'; toast('ノート「' + n.name + '」を作りました。まず合格条件を書こう'); })
+      DB.putNote(n).then(function () { $('newNoteName').value = ''; st.note = n; location.hash = '#note/' + encodeURIComponent(n.id) + '/top'; toast('「' + n.name + '」を作りました。まず5つの必須チェックから'); })
         .catch(function (err) { toast('作れませんでした: ' + err.message); });
     });
     on('btnSample', 'click', createSample);
@@ -641,16 +632,6 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !$('dimSheet').hidden) { e.preventDefault(); saveSheet(); }
     });
-    on('wzPrev', 'click', function () { wzMove(-1); });
-    on('wzNext', 'click', function () { wzMove(1); });
-    on('wzUnknown', 'click', function () {
-      var q = wzList()[st.note.wizardPos]; var a = wzAns(q);
-      a.unknown = !a.unknown;
-      if (a.unknown) a.choice = q.type === 'multi' ? [] : null;
-      touch(); renderWizard();
-    });
-    on('wzText', 'input', function () { var q = wzList()[st.note.wizardPos]; wzAns(q).text = $('wzText').value.slice(0, 1000); touch(); });
-    on('wzText', 'change', function () { renderWizard(); });
     on('specPrint', 'change', function () { st.printNo = Number($('specPrint').value) || 0; renderSpec(); });
     on('btnZip', 'click', saveZip);
     on('btnShare', 'click', shareZip);
@@ -659,11 +640,23 @@
     on('inRestore', 'change', function (e) { restore(e.target.files && e.target.files[0]); e.target.value = ''; });
     on('btnDeleteNote', 'click', function () {
       var n = st.note; if (!n) return;
-      if (!confirm('ノート「' + n.name + '」を写真ごと削除します。元に戻せません。よろしいですか？')) return;
+      if (!confirm('「' + n.name + '」を写真・記録ごと削除します。元に戻せません（念のため、せっていでバックアップを保存してからがおすすめ）。よろしいですか？')) return;
       clearTimeout(st.saveT); st.saveT = 0;
       DB.deleteNote(n).then(function () { st.note = null; location.hash = ''; toast('削除しました'); });
     });
+    document.querySelectorAll('#homeFilter [data-filter]').forEach(function (b) { b.addEventListener('click', function () { st.filter = b.getAttribute('data-filter'); renderHome(); }); });
+    document.querySelectorAll('#bottomNav [data-nav]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-nav');
+        if (k === 'list') location.hash = '';
+        else if (k === 'set') location.hash = '#settings';
+        else if (st.lastId) location.hash = '#note/' + encodeURIComponent(st.lastId) + '/' + (k === 'photos' ? 'gallery' : 'top');
+        window.scrollTo(0, 0);
+      });
+    });
+    on('btnMigBackup', 'click', downloadMigBackup);
     setupInstall();
+    makeMigBackup();
     window.addEventListener('hashchange', route);
     route();
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {

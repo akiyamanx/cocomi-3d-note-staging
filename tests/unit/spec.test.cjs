@@ -83,7 +83,7 @@ test('spec.md: 変えちゃダメ/相談すれば変えてOK/注意/お願い �
   assert.match(md, /CadQueryでモデル化して、STEP と STL/);
   assert.match(md, /左右ペア（鏡うつし）の2つを作ってください/);
   assert.match(md, /photos\/p02_side\.png（横）→ 矢印入り: photos\/p02_side_arrows\.png \/ この写真の寸法: ③④/);
-  assert.strictEqual(json.schema_version, 3);
+  assert.strictEqual(json.schema_version, 4);
   assert.deepStrictEqual(json.must_keep, [1, 2, 4]);
   assert.deepStrictEqual(json.ai_free, [3]);
   assert.strictEqual(json.print.material, 'ABS');

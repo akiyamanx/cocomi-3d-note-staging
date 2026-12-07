@@ -24,33 +24,62 @@
     var n = api.note(); if (!n) return;
     if (V.noteId !== n.id) { V.noteId = n.id; V.sel = 0; V.cmpA = 0; V.cmpB = 0; V.open = {}; V.logged = {}; }
     revokeUrls();
-    var host = $('trHost'); host.textContent = '';
+    var host = $('trHost'); host.textContent = ''; cmpHost = null;
     var list = T.sortedPrints(n);
     if (!V.sel || !T.findPrint(n, V.sel)) V.sel = list.length ? list[list.length - 1].no : 0;
 
     host.appendChild(el('p', 'hint', '刷るたびに「第1号、第2号…」と記録します。設計の値と、ノギスで測った値を並べて、なぜずれたかを見立てて、次に変えることを決めます。前の号は消さずに残ります。'));
-    var bar = el('div', 'tr-bar'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '試作の号');
-    list.forEach(function (p) {
-      var b = el('button', 'chip', T.label(p) + (p.lockedAt ? ' 🔒' : '')); b.type = 'button';
-      b.setAttribute('aria-pressed', String(p.no === V.sel)); b.setAttribute('data-print', String(p.no));
-      b.addEventListener('click', function () { V.sel = p.no; render(api); });
-      bar.appendChild(b);
-    });
-    var add = el('button', 'btn primary', list.length ? '＋ 次の号を作る（第' + T.nextNo(n) + '号）' : '＋ 第1号を作る'); add.type = 'button'; add.id = 'trAdd';
+    var add = el('button', 'btn primary', list.length ? '＋ 次の号をつくる（第' + T.nextNo(n) + '号）' : '＋ 第1号をつくる'); add.type = 'button'; add.id = 'trAdd';
     add.addEventListener('click', function () {
-      if (M.briefIsEmpty(n.brief) && !confirm('合格条件がまだ書かれていません。先に「1 合格条件」を書くと、号ごとに同じ基準で見比べられます。このまま作りますか？')) return;
+      if (M.briefIsEmpty(n.brief) && !confirm('合格条件がまだ書かれていません。先に「合格条件」を書くと、号ごとに同じ基準で見比べられます。このまま作りますか？')) return;
       var p = T.addNextPrint(n); V.sel = p.no; api.touch(); render(api);
       api.toast(T.label(p) + 'を作りました' + (list.length ? '（前の号は固定しました）' : ''));
     });
-    bar.appendChild(add);
-    host.appendChild(bar);
-
     if (!list.length) {
-      host.appendChild(el('p', 'empty', 'まだ試作の記録がありません。「＋ 第1号を作る」を押すと、写真の寸法から「測る場所」の下書きができます。'));
+      host.appendChild(add);
+      host.appendChild(el('p', 'empty', 'まだ試作の記録がありません。「＋ 第1号をつくる」を押すと、写真の寸法から「測る場所」の下書きができます。'));
       return;
     }
+    // 号のカード（新しい号が上）。押すと下の記録が開く
+    var cards = el('div', 'pv-list'); cards.setAttribute('role', 'group'); cards.setAttribute('aria-label', '試作の号');
+    list.slice().reverse().forEach(function (p) { cards.appendChild(printCard(n, p, api)); });
+    host.appendChild(cards);
+    host.appendChild(add);
     var p = T.findPrint(n, V.sel);
     host.appendChild(editorCard(api, n, p, list));
+  }
+  function printCard(n, p, api) {
+    var measured = p.points.some(function (x) { return x.measuredMm != null; });
+    var b = el('button', 'pv' + (p.no === V.sel ? ' sel' : '') + (!p.lockedAt ? ' cur' : '')); b.type = 'button';
+    b.setAttribute('data-print', String(p.no)); b.setAttribute('aria-pressed', String(p.no === V.sel));
+    b.setAttribute('aria-label', T.label(p) + (p.lockedAt ? '（固定）' : '') + ' の記録を開く');
+    var hd = el('div', 'hd'); hd.appendChild(el('b', null, T.label(p)));
+    hd.appendChild(el('span', 'badge ' + (p.verdict === 'pass' ? 'b-done' : (measured ? 'b-fix' : 'b-wait')), p.verdict ? M.verdictLabel(p.verdict) : (measured ? '測定ずみ' : '印刷・測定まだ')));
+    if (p.lockedAt) hd.appendChild(el('span', 'lock', '🔒 固定'));
+    b.appendChild(hd);
+    var sp = el('div', 'sp');
+    [['材料', p.material], ['向き', p.orientation], ['設定', p.settings]].forEach(function (x) { var d = el('div'); d.appendChild(el('b', null, x[0])); d.appendChild(document.createTextNode(x[1] || '—')); sp.appendChild(d); });
+    b.appendChild(sp);
+    var f = p.feel; var feel = [];
+    if (f.tight) feel.push(lookupLabel(M.FEEL_TIGHT, f.tight)); if (f.wobble && f.wobble !== 'none') feel.push('ガタ' + lookupLabel(M.FEEL_AMOUNT, f.wobble)); if (f.warp && f.warp !== 'none') feel.push('反り' + lookupLabel(M.FEEL_AMOUNT, f.warp)); if (f.snag) feel.push('引っかかる: ' + f.snag);
+    if (feel.length) b.appendChild(el('p', 'feel', 'さわった感じ：' + feel.join('・')));
+    var causes = {}; p.points.forEach(function (x) { if (x.cause) causes[M.causeLabel(x.cause)] = 1; });
+    if (Object.keys(causes).length) b.appendChild(el('p', 'cause', '原因の見立て：' + Object.keys(causes).join('／')));
+    if (p.changes) b.appendChild(el('p', 'cause', '変えたこと：' + p.changes));
+    if (p.photos.length) { var mini = el('div', 'mini'); p.photos.slice(0, 3).forEach(function (ph, i) { mini.appendChild(thumb(ph.id, T.label(p) + 'の写真 ' + (i + 1))); }); b.appendChild(mini); }
+    b.addEventListener('click', function () { V.sel = p.no; render(api); var e = $('trEditor'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'start' }); });
+    return b;
+  }
+  function lookupLabel(list, v) { for (var i = 0; i < list.length; i++) if (list[i][0] === v) return list[i][1]; return ''; }
+
+  // 比べる（別の画面）
+  function renderCompare(api) {
+    var n = api.note(); if (!n) return;
+    if (V.noteId !== n.id) { V.noteId = n.id; V.sel = 0; V.cmpA = 0; V.cmpB = 0; V.open = {}; V.logged = {}; }
+    revokeUrls();
+    var host = $('cmpHost'); host.textContent = '';
+    var list = T.sortedPrints(n);
+    if (!list.length) { host.appendChild(el('p', 'empty', 'まだ試作の記録がありません。「試作」で第1号をつくると、ここで比べられます。')); return; }
     host.appendChild(compareCard(api, n, list));
   }
 
@@ -247,9 +276,9 @@
   var cmpHost = null;
   function drawCompare() { if (cmpHost && cmpHost._draw) cmpHost._draw(); }
   function compareCard(api, n, list) {
-    var card = el('section', 'card tr-card'); card.id = 'trCompare'; card.setAttribute('aria-label', '比べ表');
+    var card = el('section', 'tr-cmp'); card.id = 'trCompare'; card.setAttribute('aria-label', '比べる');
     cmpHost = card;
-    card.appendChild(el('h3', 'ck-title', '比べ表'));
+    card.appendChild(el('h3', 'ck-title', '⚖️ 比べる'));
     card.appendChild(el('p', 'hint', '設計の値 → 測った値 → 差 → 原因の見立て → 次に変えること。同じ道具・同じ測り方・同じ合格の基準で比べましょう。'));
     var sels = el('div', 'tr-grid');
     var fa = el('div', 'field'), fb = el('div', 'field');
@@ -277,40 +306,43 @@
     }
     function drawTable() {
       var body = tableBox; body.textContent = '';
-      var wrap = el('div', 'tbl-wrap'); var tb = el('table', 'tr-table');
-      if (list.length < 2) {
-        var p = list[0]; var tr = el('tr');
-        ['測る場所', '設計の値', '測った値', '差', '原因の見立て', '次に変えること'].forEach(function (t) { tr.appendChild(th(t)); });
-        var thd = el('thead'); thd.appendChild(tr); tb.appendChild(thd);
-        var tbd = el('tbody');
-        p.points.forEach(function (x) {
-          var r = el('tr'); r.appendChild(td(x.label || '（名前なし）')); r.appendChild(td(mm(x.designMm))); r.appendChild(td(x.measuredMm == null ? '未測定' : mm(x.measuredMm))); r.appendChild(td(T.fmtDiff(T.diffMm(x)), 'diff'));
-          r.appendChild(td(M.causeLabel(x.cause))); r.appendChild(td(x.next || '—')); tbd.appendChild(r);
+      body.appendChild(el('p', 'info-line', '差 ＝ 測った値 − 設計の値。「−」は設計より小さく刷れたということ。'));
+      function vs(no, title, rows, cause) {
+        var c = el('div', 'vs'); var t = el('div', 't');
+        if (no) t.appendChild(el('span', 'num', M.circled(no))); t.appendChild(el('span', 'l', title)); c.appendChild(t);
+        var tb = el('table'); var hr = el('tr'); ['', '設計', '測った', '差'].forEach(function (h) { hr.appendChild(el('th', null, h)); });
+        var thd = el('thead'); thd.appendChild(hr); tb.appendChild(thd); var tbd = el('tbody');
+        rows.forEach(function (r) {
+          var tr = el('tr'); tr.appendChild(el('td', null, r[0]));
+          tr.appendChild(el('td', null, r[1] ? mm(r[1].designMm) : '—'));
+          tr.appendChild(el('td', null, r[1] ? (r[1].measuredMm == null ? '未測定' : mm(r[1].measuredMm)) : '—'));
+          var d = r[1] ? T.diffMm(r[1]) : null; tr.appendChild(el('td', 'diff ' + (d == null ? '' : (d < 0 ? 'neg' : (d > 0 ? 'pos' : 'zero'))), T.fmtDiff(d)));
+          tbd.appendChild(tr);
         });
-        tb.appendChild(tbd); wrap.appendChild(tb); body.appendChild(wrap);
-        if (!p.points.length) body.appendChild(el('p', 'empty', '測る場所を足すと、ここに表が出ます。'));
-        body.appendChild(el('p', 'hint', '第2号を作ると、第1号と並べて比べられます。'));
+        tb.appendChild(tbd); c.appendChild(tb);
+        if (cause) { var cs = el('div', 'cause'); cs.appendChild(el('b', null, '原因の見立て・次に変えること')); cs.appendChild(el('div', null, cause)); c.appendChild(cs); }
+        return c;
+      }
+      function causeText(pts) { return pts.filter(Boolean).map(function (x) { return x[0] + '：' + (x[1].cause ? M.causeLabel(x[1].cause) : 'まだ見立てていない') + (x[1].next ? ' → 次に：' + x[1].next : ''); }).join('\n'); }
+      if (list.length < 2) {
+        var p = list[0];
+        p.points.forEach(function (x) { body.appendChild(vs(x.dimNo, x.label || '（名前なし）', [[T.label(p), x]], causeText([[T.label(p), x]]))); });
+        if (!p.points.length) body.appendChild(el('p', 'empty', '測る場所を足すと、ここに出ます。'));
+        body.appendChild(el('p', 'hint', '第2号をつくると、第1号と並べて比べられます。'));
         return;
       }
       var c = T.compare(n, V.cmpA, V.cmpB);
-      var h1 = el('tr'); h1.appendChild(el('th', null, '測る場所'));
-      var ta = el('th', 'grp', T.label(c.a)); ta.colSpan = 3; var tb2 = el('th', 'grp', T.label(c.b)); tb2.colSpan = 3;
-      h1.appendChild(ta); h1.appendChild(tb2); h1.appendChild(el('th', null, '差の動き')); h1.appendChild(el('th', null, '原因の見立て（今）')); h1.appendChild(el('th', null, '次に変えること（今）'));
-      var h2 = el('tr'); h2.appendChild(el('th')); ['設計', '測った', '差', '設計', '測った', '差'].forEach(function (t) { h2.appendChild(th(t)); }); h2.appendChild(el('th')); h2.appendChild(el('th')); h2.appendChild(el('th'));
-      var thd2 = el('thead'); thd2.appendChild(h1); thd2.appendChild(h2); tb.appendChild(thd2);
-      var tbd2 = el('tbody');
-      c.rows.forEach(function (r) {
-        var tr2 = el('tr'); tr2.appendChild(td(r.label));
-        tr2.appendChild(td(mm(r.a && r.a.designMm))); tr2.appendChild(td(mm(r.a && r.a.measuredMm))); tr2.appendChild(td(T.fmtDiff(r.diffA), 'diff'));
-        tr2.appendChild(td(mm(r.b && r.b.designMm))); tr2.appendChild(td(mm(r.b && r.b.measuredMm))); tr2.appendChild(td(T.fmtDiff(r.diffB), 'diff'));
-        tr2.appendChild(td(r.moved == null ? '—' : T.fmtDiff(r.moved), 'diff'));
-        tr2.appendChild(td(r.b ? M.causeLabel(r.b.cause) : '—')); tr2.appendChild(td(r.b && r.b.next ? r.b.next : '—'));
-        tbd2.appendChild(tr2);
-      });
-      tb.appendChild(tbd2); wrap.appendChild(tb); body.appendChild(wrap);
-      if (!c.rows.length) body.appendChild(el('p', 'empty', 'どちらの号にも測る場所がありません。'));
       c.warnings.forEach(function (w) { body.appendChild(el('p', 'warn-line', '⚠ ' + w)); });
-      if (c.hint) body.appendChild(el('p', 'hint', c.hint));
+      if (!c.warnings.length) body.appendChild(el('p', 'ok-line', '✔ 測り方と合格条件が同じなので、そのまま比べられます。'));
+      if (c.hint) body.appendChild(el('p', 'hint', '💡 ' + c.hint));
+      c.rows.forEach(function (r) {
+        var pt = r.b || r.a;
+        var rows = [[T.label(c.a), r.a], [T.label(c.b), r.b]];
+        var card2 = vs(pt.dimNo, r.label, rows, causeText([r.a ? [T.label(c.a), r.a] : null, r.b ? [T.label(c.b), r.b] : null]));
+        if (r.moved != null) card2.insertBefore(el('div', 'moved', '差の動き：' + T.fmtDiff(r.moved)), card2.querySelector('.cause'));
+        body.appendChild(card2);
+      });
+      if (!c.rows.length) body.appendChild(el('p', 'empty', 'どちらの号にも測る場所がありません。'));
     }
     card._draw = drawTable;
     draw();
@@ -349,5 +381,5 @@
     });
   }
 
-  root.C3DTrialView = { render: render, reset: function () { V.noteId = ''; revokeUrls(); } };
+  root.C3DTrialView = { render: render, renderCompare: renderCompare, select: function (no) { V.sel = Number(no) || 0; }, reset: function () { V.noteId = ''; revokeUrls(); } };
 })(window);

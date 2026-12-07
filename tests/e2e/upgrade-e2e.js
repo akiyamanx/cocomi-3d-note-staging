@@ -48,30 +48,37 @@ const V1_NOTE = {
     await window.C3DDB.putNote(note);
   }, V1_NOTE, jpg);
   await page.reload({ waitUntil: 'networkidle0' });
-  await page.waitForSelector('#noteList .note-item');
+  await page.waitForSelector('#noteList .pitem');
   ok((await page.$eval('#noteList', (e) => e.textContent)).includes('古いノート（schema 1）'), '古い形のノートが一覧に出る');
-  await page.click('#noteList .note-item .btn');
+  const mig = await page.evaluate(() => { const t = localStorage.getItem('c3d.migbackup.v3_stg'); return t && JSON.parse(t); });
+  ok(mig && mig.notes.length === 1 && mig.notes[0].schema_version === 1 && mig.notes[0].name === '古いノート（schema 1）', '開く前に、古いノートの控えを端末に残す（そのままの形）');
+  await page.click('#navSet'); await page.waitForSelector('#screenSettings:not([hidden])');
+  ok(await page.$eval('#migWrap', (e) => !e.hidden) && (await page.$eval('#migText', (e) => e.textContent)).includes('1件'), 'せっていに「移行前の控え」が出る');
+  await page.click('#navList'); await sleep(300);
+  await page.evaluate(() => document.querySelector('#noteList .pitem').click());
   await page.waitForSelector('#screenNote:not([hidden])');
-  await page.waitForFunction(() => document.querySelectorAll('#dimSummary .dim-row').length === 2, { timeout: 5000 });
+  await page.click('#tab-dims');
+  await page.waitForFunction(() => document.querySelectorAll('#dimSummary .dimc').length === 2, { timeout: 5000 });
   ok(true, '古いノートを開ける（寸法2つ）');
-  const cur = await page.evaluate(() => { const n = window.C3DApp.current(); return { ver: n.schema_version, hasCalc: !!n.calc && !!n.calc.bend, d0: n.photos[0].dims[0], pos: n.wizardPos, ans: n.answers.what.text }; });
+  const cur = await page.evaluate(() => { const n = window.C3DApp.current(); return { ver: n.schema_version, led: Array.isArray(n.decisions) && Array.isArray(n.joints) && Array.isArray(n.next), hasCalc: !!n.calc && !!n.calc.bend, d0: n.photos[0].dims[0], pos: n.wizardPos, ans: n.answers.what.text }; });
   ok(cur.hasCalc && cur.d0.reason === '' && cur.d0.spread === null && cur.d0.value === 45.2 && cur.d0.memo === '昔のメモ', '開くと計算・理由・差の欄が足され、元の値はそのまま');
   ok(cur.ans === '昔の答え', '昔の答えが残る');
+  ok(cur.ver === 4 && cur.led, '開くと台帳の欄（いきさつ・つなぎ目・次にやること）が足される（schema 4）');
   const tags = await page.evaluate(() => { const n = window.C3DApp.current(); const d = n.photos[0].dims; return { a: [d[0].source, d[0].flex], b: [d[1].source, d[1].flex], brief: !!n.brief && n.brief.criteria.length === 0, prints: n.prints.length }; });
-  ok(tags.a.join() === 'measured,fixed' && tags.b.join() === 'measured,ask' && tags.brief && tags.prints === 0, '出どころ・変えてよさは、測った道具と必ず守る/任せるから対応づく（schema 1 → 3）: ' + JSON.stringify(tags));
+  ok(tags.a.join() === 'measured,fixed' && tags.b.join() === 'measured,ask' && tags.brief && tags.prints === 0, '出どころ・変えてよさは、測った道具と必ず守る/任せるから対応づく（schema 1 → 4）: ' + JSON.stringify(tags));
   ok(await page.evaluate(() => window.C3DApp.current().photos[0].id) === 'photo_old1', '写真が残る');
   // 触っていないので、保存されたデータはまだ schema 1 のまま（勝手に書き換えない）
   const raw = await page.evaluate(() => window.C3DDB.getNote('note_old1').then((n) => ({ v: n.schema_version, calc: !!n.calc })));
   ok(raw.v === 1 && raw.calc === false, '見ただけでは保存データを書き換えない');
-  await page.click('#tab-wizard'); await sleep(200);
-  ok((await page.$eval('#wzCount', (e) => e.textContent)).startsWith('質問 '), '質問の画面が開く（古い質問位置でもエラーなし）');
+  await page.click('#tab-top'); await sleep(200);
+  ok(await page.$eval('#topEssentials', (e) => e.textContent.includes('何を作る？')), 'まとめの画面が開く（古い質問位置でもエラーなし）');
   await page.click('#tab-calc'); await page.waitForSelector('#panelCalc:not([hidden])');
   await page.click('#cb_example');
   await sleep(300);
   const after = await page.evaluate(() => window.C3DDB.getNote('note_old1').then((n) => ({ v: n.schema_version, F: n.calc && n.calc.bend && n.calc.bend.F })));
-  ok(after.v === 3 && after.F === '5', '計算に数字を入れると schema 3 で保存される');
+  ok(after.v === 4 && after.F === '5', '計算に数字を入れると schema 4 で保存される');
   // 寸法の理由と差
-  await page.click('#tab-photos');
+  await page.click('#tab-dims');
   await page.waitForSelector('#photoList .photo-card');
   await sleep(500);
   await page.evaluate(() => document.querySelector('#photoList li:nth-child(1) .btn.primary').click());
@@ -107,8 +114,7 @@ const V1_NOTE = {
   // 古い形のバックアップを読み込む
   const bkPath = path.join(dl, 'old-backup.json');
   // バックアップの実際の形は app.js の書き出しに合わせる: まず今のバックアップを書き出して、古い形に書き換えて読み込む
-  await page.click('#btnBackHome'); await page.waitForSelector('#screenHome:not([hidden])');
-  await page.evaluate(() => { document.getElementById('homeTools').open = true; });
+  await page.click('#navSet'); await page.waitForSelector('#screenSettings:not([hidden])');
   const cdp = await page.target().createCDPSession();
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dl });
   await page.click('#btnBackup'); await sleep(1500);
@@ -125,10 +131,10 @@ const V1_NOTE = {
     });
     fs.writeFileSync(bkPath, JSON.stringify(j));
     await (await page.$('#inRestore')).uploadFile(bkPath);
-    await page.waitForFunction(() => document.getElementById('noteList').textContent.includes('古い形のバックアップ'), { timeout: 10000 })
+    await page.waitForFunction(() => window.C3DDB.getNote('note_old2').then((n) => !!n), { timeout: 10000 })
       .then(() => ok(true, '古い形のバックアップを読み込める'), () => ok(false, '古い形のバックアップを読み込める'));
     const rest = await page.evaluate(() => window.C3DDB.getNote('note_old2').then((n) => n && ({ v: n.schema_version, calc: !!(n.calc && n.calc.bend), dims: n.photos[0].dims.length, rs: n.photos[0].dims[0].reason })));
-    ok(rest && rest.v === 3 && rest.calc && rest.dims === 2 && rest.rs === '', '読み込んだノートは schema 3 に整い、寸法も残る');
+    ok(rest && rest.v === 4 && rest.calc && rest.dims === 2 && rest.rs === '', '読み込んだノートは schema 4 に整い、寸法も残る');
   }
   ok(errors.length === 0, 'ページのエラー・通信失敗なし' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close();

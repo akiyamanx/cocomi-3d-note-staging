@@ -166,12 +166,6 @@
     d2.memo = '箱の内のり − 0.4mm（片側0.2mmのすき間）で計算。ここを調整して合わせる';
     ph.dims = [d1, d2];
     n.photos = [ph];
-    function a(choice, text) { return { choice: choice, text: text || '', dims: [], unknown: false }; }
-    n.answers = {
-      what: a('case', 'ふた付きの小物ケース'), needPart: a('need'), attach: a(['none']), fix: a(['press']),
-      move: a('fixed'), force: a('none'), clearance: a('tight', 'ふたと箱のすき間'), fit: a('normal', 'ふたをはめる所'),
-      material: a('PLA'), nozzle: a('0.4'), qty: a('1')
-    };
     n.checks = M.normalizeChecks({
       assembly: { items: { order: { text: '箱にふたをかぶせて、手で押し込む' }, pass: { st: '', text: '' }, tool: { st: '', text: '' } }, memo: '' }
     });
@@ -182,6 +176,15 @@
       emptyPoint({ label: 'ふたの外のり', dimNo: 2, designMm: 59.6, method: 'caliper' })
     ];
     n.prints = [p];
+    // 台帳（schema 4）: 部品・つなぎ目・いきさつ・次にやること。練習用の例です
+    n.parts = [{ name: '箱', shape: 'box', make: 'cadquery', memo: '' }, { name: 'ふた', shape: 'box', make: 'cadquery', memo: '' }];
+    n.joints = [{ name: '箱 ⇔ ふた', kind: 'fit', aName: '箱の内のり', aMm: 60, aSource: 'assumed', bName: 'ふたの外のり', bMm: 59.6, bSource: 'calc', gapMin: 0.2, gapMax: 0.6, flex: 'fixed', memo: 'すき間は合計で 0.2〜0.6mm（片側 0.1〜0.3mm）をねらう' }];
+    n.decisions = [
+      { at: now, who: 'aki', kind: 'decide', text: '練習として「ふたがはまる小物ケース」を作る。合格条件を3つ決めた', why: '測れて、直せて、安全な題材だから' },
+      { at: now, who: 'aoi', kind: 'decide', text: 'ふたの外のりは 59.6mm（箱の内のり 60 − すき間 0.4）', why: '出どころ＝計算。相談すれば変えてOK' }
+    ];
+    n.next = [{ who: 'aki', text: '第1号を印刷して、箱の内のりとふたの外のりをノギスで測る' }];
+    n.open = [{ text: 'ふたの色（見た目は おまかせ？ ゆずれない？）' }];
     return { note: n, sketch: SAMPLE_SKETCH, photo: ph };
   }
 

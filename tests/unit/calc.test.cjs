@@ -131,11 +131,11 @@ test('保存の形: 変な値・長すぎる文字・古いノート（calcな�
     photos: [{ id: 'photo_a', label: 'front', mime: 'image/jpeg', width: 10, height: 10, dims: [{ id: 'dim_a', no: 1, x1: 0, y1: 0, x2: 1, y2: 1, value: 5, kind: 'outer', priority: 'must', tool: 'caliper', memo: '' }] }],
     answers: { what: { choice: 'joint' } } };
   const m = M.migrateNote(JSON.parse(JSON.stringify(old)));
-  assert.strictEqual(m.schema_version, 3); assert.deepStrictEqual(m.calc, C.defaultCalc());
+  assert.strictEqual(m.schema_version, 4); assert.deepStrictEqual(m.calc, C.defaultCalc());
   assert.strictEqual(m.photos[0].dims[0].reason, ''); assert.strictEqual(m.photos[0].dims[0].spread, null);
   assert.strictEqual(m.answers.what.choice, 'joint'); assert.strictEqual(m.photos[0].dims[0].value, 5); assert.strictEqual(m.wizardPos, 3);
   const n = M.normalizeNote(old); // バックアップ(schema 1)も読める
-  assert.strictEqual(n.schema_version, 3); assert.strictEqual(n.photos[0].dims[0].reason, '');
+  assert.strictEqual(n.schema_version, 4); assert.strictEqual(n.photos[0].dims[0].reason, '');
   // 新しい項目は往復しても残る
   const fresh = JSON.parse(JSON.stringify(n)); fresh.calc.bend.F = '5'; fresh.photos[0].dims[0].reason = 'mate'; fresh.photos[0].dims[0].spread = 0.05;
   const back = M.normalizeNote(fresh);
@@ -143,7 +143,7 @@ test('保存の形: 変な値・長すぎる文字・古いノート（calcな�
   fresh.photos[0].dims[0].reason = 'bad'; fresh.photos[0].dims[0].spread = -1;
   const bad = M.normalizeNote(fresh);
   assert.strictEqual(bad.photos[0].dims[0].reason, ''); assert.strictEqual(bad.photos[0].dims[0].spread, null);
-  assert.strictEqual(M.SCHEMA_VERSION, 3);
+  assert.strictEqual(M.SCHEMA_VERSION, 4);
 });
 
 function note() {
@@ -226,7 +226,7 @@ test('spec: schema 3（2の項目も残る）。計算(お試し)・材料表・
   n.calc = C.sanitizeCalc({ bend: BEND, servo: { modelId: 'sts3215_12', mass_g: '300', arm_mm: '150' },
     cog: { parts: [{ name: 'どう', mass_g: '1000', x: '0', y: '0', z: '450' }], foot: { len_mm: '120', wid_mm: '120' }, push: '0.2' } });
   const { json, md } = S.build(n, { version: 't', now: '2026-12-05T11:30:00.000Z' });
-  assert.strictEqual(json.schema_version, 3);
+  assert.strictEqual(json.schema_version, 4);
   assert.strictEqual(json.dimensions[0].reason, 'mate'); assert.strictEqual(json.dimensions[0].reason_label, '相手の部品に合わせる'); assert.strictEqual(json.dimensions[0].spread_mm, 0.04);
   assert.strictEqual(json.calculations.bend.sigma_peak_MPa, 12.5); assert.strictEqual(json.calculations.bend.deflection_mm, 0.31);
   assert.strictEqual(json.calculations.servo.usage_pct, 15); assert.strictEqual(json.calculations.cog.tilt_deg.front, 7.6);

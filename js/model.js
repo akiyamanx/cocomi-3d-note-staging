@@ -7,7 +7,9 @@
 })(typeof window !== 'undefined' ? window : this, function (C) {
   // schema 2: 計算(calc)・寸法の理由(reason)とばらつき(spread)を追加。schema 1 のノートはそのまま読めて、開くと自動で足される。
   // schema 3: 合格条件(brief)・寸法の出どころ(source)と変えてよさ(flex)・確かめるブロック(checks)・試作記録(prints)を追加。schema 1/2 のノートもそのまま読めて、開くと足りない欄が足される（消さない）。
-  var SCHEMA_VERSION = 3;
+  var SCHEMA_VERSION = 4;   // 4: 台帳（いきさつ・部品・つなぎ目・見た目・次にやること・状態）。中身は ledger.js がそろえる
+  var ledgerMigrate = null;   // ledger.js が読み込まれると登録される（model は ledger に依存しない）
+  function setLedgerMigrate(fn) { ledgerMigrate = typeof fn === 'function' ? fn : null; }
 
   var PHOTO_LABELS = [
     ['front', '正面'], ['side', '横'], ['top', '上'], ['mate', '相手部品'],
@@ -82,7 +84,7 @@
 
   function newNote(name, nowIso) {
     var now = nowIso || new Date().toISOString();
-    return {
+    var n = {
       id: uid('note'),
       schema: 'cocomi3d-note',
       schema_version: SCHEMA_VERSION,
@@ -97,8 +99,11 @@
       brief: { purpose: '', usage: '', criteria: [] },   // 合格条件: めあて・使う場面・合格の基準 [{id,text,how}]
       checks: {},     // 確かめるブロック（必要なものだけ追加）: { assembly|motion|load: {items:{<id>:{st,text}}, memo} }
       prints: [],     // 試作記録（第1号, 第2号…）。normalizePrint の形。前の号は上書きしない
-      revisions: []   // 予約: 版履歴 [{id,version,date,summary,specJson}]
+      revisions: [],  // 予約: 版履歴 [{id,version,date,summary,specJson}]
+      decisions: [], parts: [], joints: [], look: {}, lookOn: false, next: [], open: [], noJoints: false, openNone: false, status: '', coverId: ''   // schema 4（台帳）
     };
+    if (ledgerMigrate) ledgerMigrate(n);
+    return n;
   }
 
   function newPhoto(opts) {
@@ -356,6 +361,8 @@
     n.checks = normalizeChecks(raw.checks);
     n.prints = normalizePrints(raw.prints);
     n.revisions = Array.isArray(raw.revisions) ? raw.revisions.slice(0, 200) : [];
+    ['decisions', 'parts', 'joints', 'look', 'lookOn', 'next', 'open', 'noJoints', 'openNone', 'status', 'coverId'].forEach(function (k) { if (raw[k] !== undefined) n[k] = raw[k]; });
+    if (ledgerMigrate) ledgerMigrate(n);   // 台帳の項目は ledger.js で長さ・種類をそろえる（知らない項目は捨てる）
     return n;
   }
 
@@ -374,6 +381,7 @@
     n.checks = normalizeChecks(n.checks);
     n.prints = normalizePrints(n.prints);
     if (!Array.isArray(n.revisions)) n.revisions = [];
+    if (ledgerMigrate) ledgerMigrate(n);   // schema 3 → 4: 台帳の項目を足す（消さない）
     if (!(Number(n.schema_version) >= SCHEMA_VERSION)) n.schema_version = SCHEMA_VERSION;
     return n;
   }
@@ -389,6 +397,6 @@
     photoLabel: photoLabel, photoLabelShort: photoLabelShort, dimKindLabel: dimKindLabel, toolLabel: toolLabel, reasonLabel: reasonLabel,
     uid: uid, circled: circled, newNote: newNote, newPhoto: newPhoto, newDim: newDim,
     allDims: allDims, findDimByNo: findDimByNo, formatMm: formatMm, parseMm: parseMm,
-    normalizeNote: normalizeNote, migrateNote: migrateNote
+    normalizeNote: normalizeNote, migrateNote: migrateNote, setLedgerMigrate: setLedgerMigrate
   };
 });

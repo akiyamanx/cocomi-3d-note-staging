@@ -1,4 +1,4 @@
-// e2e: ノート作成 → 写真 → 矢印で寸法 → 質問 → ZIP保存 → 再読み込みで残っているか → バックアップ往復。
+// e2e: 件の作成 → 写真 → 矢印で寸法 → 計算 → ZIP保存 → 再読み込みで残っているか → バックアップ往復（v0.4.0: 質問の流れはなし）。
 // 使い方: NODE_PATH=<puppeteer-core と jszip がある node_modules> BASE=http://127.0.0.1:18931/cocomi-3d-note-staging/ node tests/e2e/flow-e2e.js [shotsDir] [sampleZipOut]
 'use strict';
 const puppeteer = require('puppeteer-core');
@@ -53,7 +53,6 @@ async function clickText(page, sel, text) {
   if (!ok2) throw new Error('見つからない: ' + sel + ' ' + text);
   await sleep(60);
 }
-async function curQ(page) { return page.$eval('#wzTitle', (e) => e.textContent); }
 async function waitFile(dir, re, ms) {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {
@@ -87,8 +86,10 @@ async function waitFile(dir, re, ms) {
   await page.click('#btnNewNote');
   await page.waitForSelector('#screenNote:not([hidden])');
   ok(await page.$eval('#noteName', (e) => e.value) === NAME, 'ノートが開き、名前がそのまま入っている');
-  ok(await page.$eval('#panelGoal', (e) => !e.hidden), '新しいノートは「1 合格条件」から始まる');
-  await page.click('#tab-photos'); await page.waitForSelector('#panelPhotos:not([hidden])');
+  ok(await page.$eval('#panelTop', (e) => !e.hidden), '新しい件は「まとめ」から始まる');
+  ok(await page.$eval('#topEssentials', (e) => e.querySelectorAll('li.todo').length === 5), '5つの必須チェックが全部まだ（新しい件）');
+  ok(await page.$('#panelWizard') === null && await page.$('#tab-wizard') === null, '長い質問の流れ（ウィザード）はない');
+  await page.click('#tab-dims'); await page.waitForSelector('#panelPhotos:not([hidden])');
   ok(await page.$eval('#photoEmpty', (e) => !e.hidden), '写真なしの案内が出る');
 
   // 2) 写真（2枚）
@@ -153,97 +154,9 @@ async function waitFile(dir, re, ms) {
   ok(await page.evaluate(() => window.C3DApp.current().photos[1].dims[1].value) === 35, '既存の寸法を開いて数値を直せる（全選択して上書き）');
   await page.click('#edBack');
   await page.waitForSelector('#screenNote:not([hidden])');
-  const dimRows = await page.$$eval('#dimSummary .dim-row', (r) => r.length);
+  const dimRows = await page.$$eval('#dimSummary .dimc', (r) => r.length);
   ok(dimRows === 6, '寸法の一覧に6つ（' + dimRows + '）');
   await shot(page, '02-photos-dims');
-
-  // 4) 質問（新しい質問も通る）
-  await page.click('[data-goto="wizard"]');
-  await page.waitForSelector('#panelWizard:not([hidden])');
-  ok((await curQ(page)) === 'これは何の部品？', '最初の質問');
-  await clickText(page, '#wzChoices .choice', '取り付け台・ブラケット');
-  await page.type('#wzText', '例: ここちゃんロボットの肩にSTS3215を固定する台');
-  await shot(page, '06-wizard-q1');
-  await page.click('#wzNext');
-  ok((await curQ(page)) === 'この部品は本当に要る？', '2番目は「本当に要る？」');
-  await clickText(page, '#wzChoices .choice', '隣の部品とまとめて1個にしたい');
-  await shot(page, '06b-wizard-needpart');
-  await page.click('#wzNext');
-  await clickText(page, '#wzChoices .choice', 'サーボ・モーター');
-  await clickText(page, '#wzChoices .choice', '板・フレーム');
-  await clickText(page, '#wzChoices .choice', 'ワイヤー・糸');
-  await page.type('#wzText', 'STS3215サーボ（例）');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('どうやって留める'), '「何に付ける」の次は留め方');
-  await clickText(page, '#wzChoices .choice', 'ネジで留める');
-  await clickText(page, '#wzChoices .choice', 'ナットを部品に埋め込む');
-  await page.click('#wzNext');
-  ok((await curQ(page)) === 'ネジの太さは？', 'ネジを選ぶとネジの質問が出る');
-  await clickText(page, '#wzChoices .choice', 'M3');
-  await clickText(page, '#wzDims .chip', '④ 3.4mm 穴径');
-  await page.type('#wzText', '例: M3×8 を4本');
-  await shot(page, '07-wizard-dims');
-  await page.click('#wzNext');
-  await clickText(page, '#wzChoices .choice', '穴に通して反対側のナットで留める（通し穴）');
-  await page.click('#wzNext');
-  ok((await curQ(page)) === 'この部品は動く？', '動きの質問');
-  await clickText(page, '#wzChoices .choice', '回る（関節など）');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('この部品はロボットのどのあたり'), '位置の質問');
-  await clickText(page, '#wzChoices .choice', '先（指先・足先）');
-  await page.type('#wzText', '20gまで');
-  await page.click('#wzNext');
-  ok((await curQ(page)) === 'どのくらい動く？', '回るなら範囲の質問');
-  await page.type('#wzText', '0〜90°');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('指がはさまりそう'), '動くなら「はさまる？」の質問');
-  await clickText(page, '#wzChoices .choice', '関節のすき間');
-  await page.click('#wzNext');
-  ok((await curQ(page)) === '力はかかる？', '力の質問');
-  await clickText(page, '#wzChoices .choice', 'ワイヤーや糸で強く引っ張られる');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('力の向きと大きさ'), '力がかかると向きの質問が出る');
-  await clickText(page, '#wzChoices .choice', '引っ張り');
-  await clickText(page, '#wzChoices .choice', '曲げ');
-  await page.type('#wzText', '例: 腕の重さ 300g くらい');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('いちばん強い力は、刷るとき'), '積み重ねの向きの質問');
-  await clickText(page, '#wzChoices .choice', '同じ（上下に引っ張る・曲げる）');
-  await shot(page, '07b-wizard-layer');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('ワイヤー（糸）の材質と太さ'), 'ワイヤーの質問');
-  await clickText(page, '#wzChoices .choice', 'ダイニーマなどの高強度ひも（UHMWPE）');
-  await page.type('#wzText', '0.5mm');
-  await page.click('#wzNext');
-  await clickText(page, '#wzChoices .choice', '少し（0.5mmくらい）');
-  await clickText(page, '#wzDims .chip', '① 45.2mm 外側');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('はめあい'), 'ナット埋め込みならはめあいの質問');
-  await page.click('#wzUnknown');
-  ok(await page.$eval('#wzUnknown', (e) => e.getAttribute('aria-pressed')) === 'true', '「わからない・AIに任せる」を押せる');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('熱くなる所'), '熱の質問');
-  await clickText(page, '#wzChoices .choice', 'サーボ・モーターの近く');
-  await page.click('#wzNext');
-  ok((await curQ(page)) === '材料はどれにする？', '材料の質問');
-  ok(await page.$eval('#wzExtra', (e) => !e.hidden && e.querySelectorAll('tbody tr, tr').length >= 4), '材料の比べる表が出る');
-  await clickText(page, '#wzChoices .choice', 'PLA');
-  await shot(page, '07c-wizard-material');
-  await page.click('#wzNext');
-  await clickText(page, '#wzChoices .choice', '0.4mm（細かい・きれい）');
-  await page.click('#wzNext');
-  await clickText(page, '#wzChoices .choice', '特になし');
-  await page.click('#wzNext');
-  ok((await curQ(page)).startsWith('刷るとき、どの面を下'), '下にする面の質問');
-  await clickText(page, '#wzChoices .choice', '平らな面がある（それを下に）');
-  await page.click('#wzNext');
-  await clickText(page, '#wzChoices .choice', '丈夫に');
-  await clickText(page, '#wzChoices .choice', 'サポート（支え）を少なく');
-  await page.click('#wzNext');
-  ok((await curQ(page)) === 'いくつ作る？', '最後の質問');
-  await clickText(page, '#wzChoices .choice', '左右ペア（鏡うつし）');
-  ok((await page.$eval('#wzNext', (e) => e.textContent)).includes('仕様書'), '最後は「仕様書を見る」ボタン');
-  await shot(page, '08-wizard-last');
 
   // 4b) ③ 計算（お試し）
   await page.click('#tab-calc');
@@ -293,15 +206,12 @@ async function waitFile(dir, re, ms) {
   ok(await page.$eval('#specPreview', (e) => e.querySelector('b') === null), '名前の <b> がHTMLとして解釈されない');
   ok(md.includes('### 3-1. 変えちゃダメ') && md.includes('| ① | 45.2mm | 外側 | 実測 | 変えちゃダメ |'), '「変えちゃダメ」の寸法の表（出どころ付き）');
   ok(/## 4\. 相談してよい点[\s\S]*寸法 ⑤ 深さ・厚み 3mm（相談すれば変えてOK/.test(md), '「相談すれば変えてOK」の寸法が相談してよい点に入る');
-  ok(md.includes('はめあい（入れたときの固さ）は？ → わからない（本人が'), '「わからない」を選んだ質問が相談してよい点に入る');
   ok(md.includes('合格条件 → 未回答（まだ書かれていません') && !md.includes('未回答（おまかせ）'), '未回答は「おまかせ」ではなく「未回答」と出る');
-  ok(md.includes('M3 の通し穴は直径3.3〜3.4mm'), 'ネジ穴の注意が自動で付く');
-  ok(md.includes('二面幅5.7〜5.9mm'), 'ナット埋め込みの注意');
-  ok(md.includes('左右ペア（鏡うつし）の2つ'), '左右ペアのお願い');
-  ok(md.includes('ネジ: M3 / 「例: M3×8 を4本」 / 寸法 ④'), '答えに寸法番号が付く');
+  ok(!md.includes('ロボットのどのあたり'), '答えていない質問（ロボットのどこ？など）は仕様書に出ない');
+  ok(md.includes('## 2. どんな物か（台帳から）') && md.includes('5つの必須チェック'), '仕様書に台帳のまとめ（5つの必須チェック）');
+  ok(md.includes('### つなぎ目') && md.includes('未回答: つなぎ目があるかどうか'), 'つなぎ目が未回答のときは「未回答」と出る');
   ok(md.includes('## 8. 計算の結果（お試し・目安）') && md.includes('目安の数字です。試し刷りで確かめてね'), '仕様書に計算の結果と注意文');
   ok(md.includes('4.72') && md.includes('2.94'), '仕様書に計算の数字が入る');
-  ok(/PLA[\s\S]*(熱|57)/.test(md) && md.includes('【推測】'), '熱の注意と【推測】の表示');
   ok(md.includes('## 12. 材料の参考値') && md.includes('## 13. 出典'), '材料の表と出典の節');
   await page.click('#specPreview'); await shot(page, '09-spec');
   await page.click('#btnZip');
@@ -314,7 +224,7 @@ async function waitFile(dir, re, ms) {
     const want = ['photos/p01_sketch.jpg', 'photos/p01_sketch_arrows.png', 'photos/p02_side.jpg', 'photos/p02_side_arrows.png', 'spec.json', 'spec.md'];
     ok(JSON.stringify(names) === JSON.stringify(want), 'ZIPの中身がそろっている');
     const sj = JSON.parse(await z.file('spec.json').async('string'));
-    ok(sj.schema === 'cocomi3d-spec' && sj.schema_version === 3, 'spec.json に schema_version 3');
+    ok(sj.schema === 'cocomi3d-spec' && sj.schema_version === 4, 'spec.json に schema_version 4');
     ok(sj.dimensions.length === 6 && JSON.stringify(sj.must_keep) === '[1,2,3,4]' && JSON.stringify(sj.ai_free) === '[5,6]', 'spec.json の寸法と区分');
     const png = await z.file('photos/p01_sketch_arrows.png').async('uint8array');
     ok(png[0] === 0x89 && png[1] === 0x50 && png.length > 20000, '矢印入りPNGが入っている (' + png.length + 'B)');
@@ -322,7 +232,8 @@ async function waitFile(dir, re, ms) {
     ok(zmd.includes('## 7. 注意') && zmd.includes('## 10. 設計部長へのお願い'), 'ZIPの spec.md に注意とお願い');
     ok(sj.calculations && sj.calculations.bend && sj.calculations.bend.ok && Math.abs(sj.calculations.bend.safety_actual - 4.72) < 0.01, 'spec.json の calculations.bend に安全率');
     ok(sj.calculations.note && sj.calculations.note.includes('試し刷り') && sj.materials_reference.items.length === 3 && sj.references.length > 3, 'spec.json に注意文・材料3種・出典');
-    ok(sj.cautions.length >= 8 && sj.cautions.every((c) => c.basis && Array.isArray(c.sources)), 'spec.json の注意すべてに basis と sources（' + sj.cautions.length + '件）');
+    ok(sj.cautions.length >= 3 && sj.cautions.every((c) => c.basis && Array.isArray(c.sources)), 'spec.json の注意すべてに basis と sources（' + sj.cautions.length + '件）');
+    ok(Array.isArray(sj.essentials) && sj.essentials.length === 5 && Array.isArray(sj.decisions) && Array.isArray(sj.joints), 'spec.json に台帳の項目（essentials / decisions / joints）');
   }
 
   // 6) 再読み込み
@@ -330,41 +241,41 @@ async function waitFile(dir, re, ms) {
   await page.reload({ waitUntil: 'networkidle0' });
   await page.waitForSelector('#screenNote:not([hidden])');
   ok(page.url() === noteUrl, '再読み込みしても同じノートが開く');
-  await page.click('#tab-photos');
-  await page.waitForFunction(() => document.querySelectorAll('#dimSummary .dim-row').length === 6, { timeout: 5000 }).then(() => ok(true, '再読み込み後も寸法6つ'), () => ok(false, '再読み込み後も寸法6つ'));
-  await page.click('#tab-wizard');
-  await page.waitForSelector('#panelWizard:not([hidden])');
-  const sum = await page.$$eval('#wzSummary .a', (a) => a.map((x) => x.textContent));
-  ok(sum.some((s) => s.includes('PLA')) && sum.some((s) => s.includes('左右ペア')), '再読み込み後も答えが残る');
+  await page.click('#tab-dims');
+  await page.waitForFunction(() => document.querySelectorAll('#dimSummary .dimc').length === 6, { timeout: 5000 }).then(() => ok(true, '再読み込み後も寸法6つ'), () => ok(false, '再読み込み後も寸法6つ'));
 
   // 7) バックアップ往復（書き出し → ノート削除 → 読み込み）
   await page.click('#btnBackHome');
   await page.waitForSelector('#screenHome:not([hidden])');
-  await page.waitForSelector('#noteList .note-item');
+  await page.waitForSelector('#noteList .pitem');
   await shot(page, '10-home-list');
-  await page.evaluate(() => { document.getElementById('homeTools').open = true; });
+  await page.click('#navSet'); await page.waitForSelector('#screenSettings:not([hidden])');
   await page.click('#btnBackup');
   const bk = await waitFile(dl, /^COCOMI3D_backup_stg_\d{8}\.json$/, 15000);
   ok(!!bk, 'バックアップが保存された');
-  await page.click('#noteList .note-item .btn');
+  await page.click('#navList'); await page.waitForSelector('#noteList .pitem');
+  await sleep(400); await page.evaluate(() => document.querySelector('#noteList .pitem').click());
   await page.waitForSelector('#screenNote:not([hidden])');
   await page.click('#btnDeleteNote');
   await page.waitForSelector('#screenHome:not([hidden])');
   await page.waitForFunction(() => !document.getElementById('noteEmpty').hidden, { timeout: 5000 });
   ok(true, 'ノートを削除できた');
   if (bk) {
+    await page.click('#navSet'); await page.waitForSelector('#screenSettings:not([hidden])');
     await (await page.$('#inRestore')).uploadFile(bk);
-    await page.waitForSelector('#noteList .note-item', { timeout: 10000 });
-    await page.click('#noteList .note-item .btn');
+    await page.waitForFunction(() => document.getElementById('toast').textContent.includes('読み込み'), { timeout: 10000 });
+    await page.click('#navList');
+    await page.waitForSelector('#noteList .pitem', { timeout: 10000 });
+    await sleep(400); await page.evaluate(() => document.querySelector('#noteList .pitem').click());
     await page.waitForSelector('#screenNote:not([hidden])');
-    await page.waitForFunction(() => document.querySelectorAll('#dimSummary .dim-row').length === 6, { timeout: 5000 }).then(() => ok(true, 'バックアップから写真・寸法ごと戻る'), () => ok(false, 'バックアップから写真・寸法ごと戻る'));
+    await page.click('#tab-dims');
+    await page.waitForFunction(() => document.querySelectorAll('#dimSummary .dimc').length === 6, { timeout: 5000 }).then(() => ok(true, 'バックアップから写真・寸法ごと戻る'), () => ok(false, 'バックアップから写真・寸法ごと戻る'));
     const imgOk = await page.waitForFunction(() => { const i = document.querySelector('#photoList img'); return i && i.naturalWidth > 0; }, { timeout: 5000 }).then(() => true, () => false);
     ok(imgOk, '戻した写真が表示できる');
     // 変なファイルは読み込まない
     const badPath = path.join(dl, 'bad.json');
     fs.writeFileSync(badPath, '{"format":"other"}');
-    await page.click('#btnBackHome');
-    await page.waitForSelector('#screenHome:not([hidden])');
+    await page.click('#navSet'); await page.waitForSelector('#screenSettings:not([hidden])');
     await (await page.$('#inRestore')).uploadFile(badPath);
     await page.waitForFunction(() => document.getElementById('toast').textContent.includes('バックアップではありません'), { timeout: 5000 }).then(() => ok(true, '違うファイルはエラー表示'), () => ok(false, '違うファイルはエラー表示'));
   }
@@ -374,8 +285,9 @@ async function waitFile(dir, re, ms) {
     await page.setViewport({ width: 1280, height: 860, deviceScaleFactor: 1 });
     await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
     await shot(page, '11-pc-home');
-    await page.click('#noteList .note-item .btn');
+    await sleep(400); await page.evaluate(() => document.querySelector('#noteList .pitem').click());
     await page.waitForSelector('#screenNote:not([hidden])');
+    await page.click('#tab-dims');
     await sleep(400);
     await shot(page, '12-pc-photos');
     await page.click('#photoList li:nth-child(1) .btn.primary');
@@ -383,9 +295,9 @@ async function waitFile(dir, re, ms) {
     await sleep(300);
     await shot(page, '13-pc-editor');
     await page.click('#edBack');
-    await page.click('#tab-wizard');
+    await page.click('#tab-top');
     await sleep(300);
-    await shot(page, '14-pc-wizard');
+    await shot(page, '14-pc-top');
     await page.click('#tab-calc');
     await sleep(300);
     await shot(page, '15-pc-calc');

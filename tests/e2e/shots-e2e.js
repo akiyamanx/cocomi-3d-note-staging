@@ -62,18 +62,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await window.C3DDB.putPhoto('photo_shot1', new Blob([u8], { type: 'image/jpeg' }));
       await window.C3DDB.putNote(n);
     }, note, jpg);
-    await page.goto(BASE + '?noopening=1#note/note_shot1/photos', { waitUntil: 'networkidle0' });
+    await page.goto(BASE + '?noopening=1#note/note_shot1/dims', { waitUntil: 'networkidle0' });
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForSelector('#screenNote:not([hidden])'); await sleep(400);
     await noOverflow(vp.width + ' 写真タブ'); await shot('photos-reason', false);
-    await page.click('#tab-wizard'); await sleep(200);
-    await page.evaluate(() => { document.querySelector('#wzSummary li:nth-child(22) button, #wzSummary li:last-child button'); });
-    // 材料の質問まで進める
-    for (let i = 0; i < 40; i++) { const t = await page.$eval('#wzTitle', (e) => e.textContent); if (t === '材料はどれにする？') break; await page.click('#wzNext'); await sleep(30); }
-    await noOverflow(vp.width + ' 材料の質問'); await shot('wizard-material', false);
-    await page.evaluate(() => document.getElementById('wzExtra').scrollIntoView({ block: 'center' })); await shot('wizard-material-table', false);
-    for (let i = 0; i < 40; i++) { const t = await page.$eval('#wzTitle', (e) => e.textContent); if (t.startsWith('いちばん強い力')) break; await page.click('#wzPrev'); await sleep(30); }
-    await shot('wizard-layer', false);
+    // v0.4.0: 質問の流れ（ウィザード）はなくなったので、その撮影は外した
     await page.click('#tab-calc'); await page.waitForSelector('#panelCalc:not([hidden])'); await sleep(300);
     await noOverflow(vp.width + ' 計算タブ'); await shot('calc-top', false);
     await page.evaluate(() => { document.getElementById('cvSettings').open = true; });
