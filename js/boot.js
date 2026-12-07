@@ -1,4 +1,5 @@
 // COCOMI3D設計ノート - 起動時の処理（お試し帯とオープニング）。body の先頭で読み込む。
+// v0.4.1: オープニングは「はじめの画面」→タップで音つき再生。音あり/なしは c3d.opening.sound(_stg) に覚える。
 'use strict';
 (function () {
   var P = window.C3DProfile;
@@ -15,7 +16,7 @@
   try {
     if (window.CocomiOpening && !/[?&]noopening=1/.test(location.search)) {
       document.body.classList.add('opening-play');
-      var ctl = window.CocomiOpening.start({ onEnd: reveal });
+      var ctl = window.CocomiOpening.start({ onEnd: reveal, soundKey: 'c3d.opening.sound' + (P && P.staging ? '_stg' : '') });
       if (!ctl) reveal();
     }
   } catch (e) { reveal(); }

@@ -18,20 +18,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   page.on('console', (m) => { if (m.type() === 'error' || /Content Security Policy/.test(m.text())) errors.push(m.text()); });
   await page.setViewport({ width: 412, height: 915, deviceScaleFactor: 2 });
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#opening-overlay', { timeout: 5000 }).then(() => ok(true, 'オープニングが出る'), () => ok(false, 'オープニングが出る'));
-  await sleep(2500);
+  await page.waitForSelector('#opening-overlay #op-start', { timeout: 5000 }).then(() => ok(true, 'オープニング（はじめの画面）が出る'), () => ok(false, 'オープニング（はじめの画面）が出る'));
+  ok((await page.$eval('#op-start-label', (e) => e.textContent)).includes('タップしてはじめる'), '「タップしてはじめる」と出る');
+  await sleep(400);
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, '00-opening-412x915.png') }); }
   ok(await page.evaluate(() => document.body.classList.contains('opening-play')), 'オープニング中はアプリを隠す');
-  await page.mouse.click(200, 400);
+  await page.click('#op-skip');
   await page.waitForFunction(() => !document.getElementById('opening-overlay') && !document.body.classList.contains('opening-play'), { timeout: 3000 })
-    .then(() => ok(true, 'タップでスキップしてホームへ'), () => ok(false, 'タップでスキップしてホームへ'));
+    .then(() => ok(true, '「スキップ」でホームへ'), () => ok(false, '「スキップ」でホームへ'));
   await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, { timeout: 10000 }).catch(() => {});
   await page.reload({ waitUntil: 'networkidle0' });
   const sw = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? r.scope : null; });
   ok(sw && new URL(sw).pathname === '/cocomi-3d-note-staging/', 'SWの範囲はこのアプリのフォルダだけ: ' + sw);
   const caches = await page.evaluate(async () => (await window.caches.keys()));
   ok(caches.length > 0 && caches.every((k) => k.indexOf('c3dnote-stg-') === 0), 'キャッシュ名は c3dnote-stg- だけ: ' + caches.join(','));
-  ok(caches.length === 1 && caches[0] === 'c3dnote-stg-v0.4.0-stg', 'キャッシュ名が新しい版（v0.4.0）になり、古いキャッシュは残らない: ' + caches.join(','));
+  ok(caches.length === 1 && caches[0] === 'c3dnote-stg-v0.4.1-stg', 'キャッシュ名が新しい版（v0.4.1）になり、古いキャッシュは残らない: ' + caches.join(','));
   const cachedJs = await page.evaluate(async () => { const c = await window.caches.open((await window.caches.keys())[0]); return (await c.keys()).map((r) => new URL(r.url).pathname.split('/').pop()); });
   ok(['calc.js', 'sources.js', 'calcview.js', 'trial.js', 'goalview.js', 'trialview.js'].every((f) => cachedJs.includes(f)), '計算まわりのファイルも控えに入っている');
   const cdp = await page.target().createCDPSession();

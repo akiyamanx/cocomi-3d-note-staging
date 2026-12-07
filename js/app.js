@@ -581,11 +581,21 @@
     }).catch(function () { /* 一覧が読めないときは何もしない */ });
   }
   function migData() { try { var t = localStorage.getItem(MIG_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  var SOUND_KEY = 'c3d.opening.sound' + (P.staging ? '_stg' : '');
+  function soundOn() { return window.CocomiOpening ? CocomiOpening.getSound(SOUND_KEY) : true; }
+  function renderSound() {
+    var on = soundOn();
+    var b = $('btnOpSound');
+    b.textContent = on ? '🔊 音あり' : '🔇 音なし';
+    b.setAttribute('aria-pressed', String(on));
+    $('opSoundText').textContent = on ? '次に開いたときは、はじめの画面で「タップしてはじめる 🔊」が出ます（タップするまで音は出ません）。' : '次に開いたときは、はじめの画面で音なしではじまります。「🔊 音ありではじめる」を押すと、その回だけ音が出ます。';
+  }
   function renderSettings() {
     var d = migData();
     $('migWrap').hidden = !d && !st.migFailed;
     $('migText').textContent = d ? 'v0.4.0 にする前のノート ' + d.notes.length + '件の控えを、この端末に残してあります（' + fmtDate(d.exported_at) + '）。写真は元のまま残っています。' : (st.migFailed ? '移行前の控えを端末に残せませんでした。上の「全部をバックアップに保存」で控えを取ってね。' : '');
     $('btnMigBackup').hidden = !d;
+    renderSound();
   }
   function downloadMigBackup() {
     var d = migData(); if (!d) return;
@@ -597,6 +607,18 @@
   function init() {
     $('verText').textContent = P.appName + ' ' + P.version + '・保存先: この端末（' + P.dbName + '）';
     fillSheetOptions();
+    on('btnOpSound', 'click', function () {
+      var next = !soundOn();
+      if (window.CocomiOpening) CocomiOpening.setSound(SOUND_KEY, next);
+      renderSound();
+      toast(next ? '音ありにしました（次に開いたとき、タップしてから鳴ります）' : '音なしにしました');
+    });
+    on('btnOpReplay', 'click', function () {
+      if (window.CocomiOpening && CocomiOpening.isActive && CocomiOpening.isActive()) return;
+      document.body.classList.add('opening-play');
+      var ctl = window.CocomiOpening && CocomiOpening.start({ onEnd: function () { document.body.classList.remove('opening-play'); }, soundKey: SOUND_KEY });
+      if (!ctl) document.body.classList.remove('opening-play');
+    });
     on('newNoteForm', 'submit', function (e) {
       e.preventDefault();
       var name = $('newNoteName').value.trim();

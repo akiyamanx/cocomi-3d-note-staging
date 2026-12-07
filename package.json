@@ -1,10 +1,10 @@
 {
   "name": "cocomi-3d-note-staging",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "COCOMI3D設計ノート（お試し）— 静的PWA。依存はvendor/に同梱。テストだけ puppeteer-core を外から使う",
   "scripts": {
     "test": "node --test tests/unit/*.test.cjs",
-    "e2e": "node tests/e2e/flow-e2e.js && node tests/e2e/pwa-e2e.js && node tests/e2e/upgrade-e2e.js && node tests/e2e/v3-e2e.js && node tests/e2e/v4-e2e.js && node tests/e2e/touch-e2e.js"
+    "e2e": "node tests/e2e/flow-e2e.js && node tests/e2e/pwa-e2e.js && node tests/e2e/upgrade-e2e.js && node tests/e2e/v3-e2e.js && node tests/e2e/v4-e2e.js && node tests/e2e/v41-e2e.js && node tests/e2e/touch-e2e.js"
   }
 }

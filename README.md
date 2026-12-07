@@ -6,6 +6,9 @@ COCOMI WORKS シリーズ。3Dプリンター（Bambu Lab P2S）で作りたい�
 - お試し版URL: https://akiyamanx.github.io/cocomi-3d-note-staging/
 - 本番はまだありません（本番は `/cocomi-3d-note/` を予定。DB名・キャッシュ名は自動で分かれます）
 
+## 使い方（v0.4.1・台帳型）
+アプリを開くと、COCOMI のオープニング（正20面体が組み上がって中心で光る）の前に、暗い「はじめの画面」が出ます。「タップしてはじめる 🔊」で音つき、「🔇 音なしではじめる」または「スキップ」も選べます。音あり/なしは端末に覚えます（お試し版は本番と別）。せっていからも切り替えられます。iPhone はマナーモードだと音が出ないことがあります。
+
 ## 使い方（v0.4.0・台帳型）
 考えるのは葵ちゃんとの会話。アプリは「決めたこと」を、あとから見返すための**台帳**です（長い質問の流れはなくしました）。
 下のナビ: **いちらん / この件 / 写真 / せってい**。
@@ -46,6 +49,7 @@ NODE_PATH=<node_modules> BASE=... node tests/e2e/pwa-e2e.js
 NODE_PATH=<node_modules> BASE=... node tests/e2e/touch-e2e.js
 NODE_PATH=<node_modules> BASE=... node tests/e2e/upgrade-e2e.js   # 古い形（schema 1）のノート・バックアップが開く／読める
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v3-e2e.js [スクショ先]   # v0.3.0: 合格条件〜試作記録〜号ごとのZIP・古い形(schema 2)の移行
+NODE_PATH=<node_modules> BASE=... node tests/e2e/v41-e2e.js [スクショ先]   # v0.4.1: はじめの画面・音・スキップ
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v4-e2e.js [スクショ先]   # v0.4.0: 台帳（いちらん〜取り込み文〜せってい）とスマホ幅のスクショ
 NODE_PATH=<node_modules> BASE=... node tests/e2e/shots-e2e.js <出力先>   # スマホ幅390・PC幅1280のスクショと横あふれ確認
 ```

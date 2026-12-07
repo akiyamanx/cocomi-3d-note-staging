@@ -1,8 +1,8 @@
-// COCOMI3D設計ノート（お試し）のサービスワーカー v0.4.0-stg
+// COCOMI3D設計ノート（お試し）のサービスワーカー v0.4.1-stg
 // 本番(/cocomi-3d-note/)・ほかの COCOMI アプリと同じオリジンなので、キャッシュ名は c3dnote-(stg-) で始まるものだけ扱う。
 // 扱うのはこのフォルダ（登録 scope）の中の、同じオリジンの GET だけ。画面はネット優先、届かないときだけ控えを使う。保存データ(IndexedDB)には触らない。
 const IS_STAGING = /^\/cocomi-3d-note-staging(\/|$)/.test((self.location && self.location.pathname) || '');
-const VERSION = 'v0.4.0';
+const VERSION = 'v0.4.1';
 const CACHE_NAME = IS_STAGING ? 'c3dnote-stg-' + VERSION + '-stg' : 'c3dnote-' + VERSION;
 const SCOPE_URL = new URL(self.registration ? self.registration.scope : './', self.location.href);
 function ownCache(name) {
