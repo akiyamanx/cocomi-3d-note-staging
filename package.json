@@ -1,7 +1,7 @@
 {
   "name": "cocomi-3d-note-staging",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "COCOMI3D設計ノート（お試し）— 静的PWA。依存はvendor/に同梱。テストだけ puppeteer-core を外から使う",
   "scripts": {
     "test": "node --test tests/unit/*.test.cjs",

@@ -14,15 +14,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="3D(お試し)">
-<link rel="stylesheet" href="css/app.css?v=0.5.1-stg">
-<link rel="stylesheet" href="opening.css?v=0.5.1-stg">
-<script src="js/profile.js?v=0.5.1-stg"></script>
-<script src="opening-scene.js?v=0.5.1-stg"></script>
-<script src="opening-audio.js?v=0.5.1-stg"></script>
-<script src="opening.js?v=0.5.1-stg"></script>
+<link rel="stylesheet" href="css/app.css?v=0.5.2-stg">
+<link rel="stylesheet" href="opening.css?v=0.5.2-stg">
+<script src="js/profile.js?v=0.5.2-stg"></script>
+<script src="opening-scene.js?v=0.5.2-stg"></script>
+<script src="opening-audio.js?v=0.5.2-stg"></script>
+<script src="opening.js?v=0.5.2-stg"></script>
 </head>
 <body>
-<script src="js/boot.js?v=0.5.1-stg"></script>
+<script src="js/boot.js?v=0.5.2-stg"></script>
 <main id="app">
 
 <!-- いちらん -->
@@ -161,6 +161,7 @@
 <!-- せってい -->
 <section id="screenInbox" class="screen" hidden aria-labelledby="inboxTitle">
   <h1 id="inboxTitle" class="page-title">📬 家族からのお届け</h1>
+  <p class="family-notice" id="familyNoticeInbox">👨‍👩‍👧 <b>COCOMIファミリーへ：最初に読んでね</b><br>書くのは <code>inbox/</code> の中だけ。台帳の本体 <code>notes/data.json</code> は変えないでね。お届けを台帳に入れるかは、アキヤがこのアプリで決めます。<br>説明書: <a href="https://github.com/akiyamanx/cocomi-3d-notes-data/blob/main/docs/family-guide.md" target="_blank" rel="noopener noreferrer">家族へのお届けの書き方（family-guide）</a></p>
   <p class="hint">COCOMI 家族（🌸ここちゃん・🌙澪ちゃん・🔮クロちゃん・🌟きみちゃん・🦋葵）が GitHub の置き場に入れた「決めたこと」です。だれから来たかを見て、中身を読んで、よければ台帳に入れてね。入れるまでは台帳は変わりません。同じお届けは二度入りません。</p>
   <p id="inboxStatus" class="status" role="status" aria-live="polite"></p>
   <div class="row wrap">
@@ -176,6 +177,7 @@
   <div class="card" id="syncCard">
     <h2 class="card-title">☁️ GitHubに保存（スマホと Surface で同じ台帳）</h2>
     <p class="hint">台帳を、アキヤだけが見られる非公開の置き場（GitHub）に置きます。この端末の中の台帳は、ネットがないときの控えとしてそのまま使えます。写真は送りません（写真はこの端末だけ）。</p>
+    <p class="family-notice" id="familyNotice">👨‍👩‍👧 <b>COCOMIファミリーへ：最初に読んでね</b><br>書くのは <code>inbox/</code> の中だけ。台帳の本体 <code>notes/data.json</code> は変えないでね。お届けを台帳に入れるかは、アキヤがこのアプリで決めます。<br>説明書: <a href="https://github.com/akiyamanx/cocomi-3d-notes-data/blob/main/docs/family-guide.md" target="_blank" rel="noopener noreferrer">家族へのお届けの書き方（family-guide）</a></p>
     <p id="ghStatus" class="status" role="status" aria-live="polite"></p>
     <div class="row wrap">
       <button type="button" class="btn primary" id="btnGhPush">⬆️ GitHubに保存</button>
@@ -326,23 +328,23 @@
   </div>
 </nav>
 <script src="vendor/jszip.min.js?v=3.10.2"></script>
-<script src="js/sources.js?v=0.5.1-stg"></script>
-<script src="js/calc.js?v=0.5.1-stg"></script>
-<script src="js/model.js?v=0.5.1-stg"></script>
-<script src="js/trial.js?v=0.5.1-stg"></script>
-<script src="js/wizard.js?v=0.5.1-stg"></script>
-<script src="js/ledger.js?v=0.5.1-stg"></script>
-<script src="js/spec.js?v=0.5.1-stg"></script>
-<script src="js/zipper.js?v=0.5.1-stg"></script>
-<script src="js/db.js?v=0.5.1-stg"></script>
-<script src="js/draw.js?v=0.5.1-stg"></script>
-<script src="js/editor.js?v=0.5.1-stg"></script>
-<script src="js/calcview.js?v=0.5.1-stg"></script>
-<script src="js/goalview.js?v=0.5.1-stg"></script>
-<script src="js/trialview.js?v=0.5.1-stg"></script>
-<script src="js/ledgerview.js?v=0.5.1-stg"></script>
-<script src="js/ghsync.js?v=0.5.1-stg"></script>
-<script src="js/syncview.js?v=0.5.1-stg"></script>
-<script src="js/app.js?v=0.5.1-stg"></script>
+<script src="js/sources.js?v=0.5.2-stg"></script>
+<script src="js/calc.js?v=0.5.2-stg"></script>
+<script src="js/model.js?v=0.5.2-stg"></script>
+<script src="js/trial.js?v=0.5.2-stg"></script>
+<script src="js/wizard.js?v=0.5.2-stg"></script>
+<script src="js/ledger.js?v=0.5.2-stg"></script>
+<script src="js/spec.js?v=0.5.2-stg"></script>
+<script src="js/zipper.js?v=0.5.2-stg"></script>
+<script src="js/db.js?v=0.5.2-stg"></script>
+<script src="js/draw.js?v=0.5.2-stg"></script>
+<script src="js/editor.js?v=0.5.2-stg"></script>
+<script src="js/calcview.js?v=0.5.2-stg"></script>
+<script src="js/goalview.js?v=0.5.2-stg"></script>
+<script src="js/trialview.js?v=0.5.2-stg"></script>
+<script src="js/ledgerview.js?v=0.5.2-stg"></script>
+<script src="js/ghsync.js?v=0.5.2-stg"></script>
+<script src="js/syncview.js?v=0.5.2-stg"></script>
+<script src="js/app.js?v=0.5.2-stg"></script>
 </body>
 </html>

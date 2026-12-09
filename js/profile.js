@@ -4,7 +4,7 @@
 (function (root) {
   var path = (root.location && root.location.pathname) || '';
   var staging = /^\/cocomi-3d-note-staging(\/|$)/.test(path);
-  var VERSION = 'v0.5.1';
+  var VERSION = 'v0.5.2';
   root.C3DProfile = Object.freeze({
     staging: staging,
     version: VERSION + (staging ? '-stg' : ''),

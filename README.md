@@ -6,6 +6,13 @@ COCOMI WORKS シリーズ。3Dプリンター（Bambu Lab P2S）で作りたい�
 - お試し版URL: https://akiyamanx.github.io/cocomi-3d-note-staging/
 - 本番はまだありません（本番は `/cocomi-3d-note/` を予定。DB名・キャッシュ名は自動で分かれます）
 
+## 使い方（v0.5.2・家族へのお約束を最初に）
+COCOMI家族のAIが、アプリや台帳を見たときに最初に説明書を読めるようにしました。
+- 置き場の `notes/data.json` の **いちばん上の欄** に `_家族へのお約束` を書く（約束・ファイル名の決まり・送り主・説明書 `docs/family-guide.md` へのリンク）。アプリは読むときに気にしない（知らない欄として持ち回るだけ）。お約束がない台帳も、これまでどおり読める
+- 置き場に台帳があるのにお約束がないときは、中身が同じでも「GitHubに保存」で1回だけ書いて付ける（「GitHubから読み込む」だけなら書かない）
+- せっていの「☁️ GitHubに保存」カードと「📬 家族からのお届け」の画面に、「👨‍👩‍👧 COCOMIファミリーへ：最初に読んでね」と説明書へのリンク
+- 置き場リポの README のいちばん上にも同じ案内
+
 ## 使い方（v0.5.1・家族からのお届け）
 COCOMI家族のみんな（🌸ここちゃん・🌙澪ちゃん・🔮クロちゃん・🌟きみちゃん・🦋葵）が「お届け」を送れるようにしました。台帳に入れるかは、これまでどおりアキヤがアプリで中身を見て決めます。
 - **送り主 `from`**: お届けのファイルに `koko` / `mio` / `kuro` / `kimi` / `aoi`。書いていなければ **🦋葵から**（前からのお届け）、知らない名前は **❓不明から**
@@ -57,7 +64,7 @@ COCOMI家族のみんな（🌸ここちゃん・🌙澪ちゃん・🔮クロ�
 ## 作り
 - 静的PWA（GitHub Pages）。外部CDNなし。JSZip 3.10.2 は `vendor/` に同梱（MIT/GPLv3 デュアル、`vendor/JSZIP-LICENSE.md`）
 - オープニングは COCOMI CORE（現調図・部品計算・業務Proと同じ）。`?noopening=1` で飛ばせます（テスト用）
-- サービスワーカーの範囲は `/cocomi-3d-note-staging/` だけ。キャッシュ名は `c3dnote-stg-v0.5.1-stg`（消すのは `c3dnote-stg-` で始まる古い自分のキャッシュだけ。他アプリのキャッシュには触らない。GitHub への通信と Authorization つきの通信は控えない）
+- サービスワーカーの範囲は `/cocomi-3d-note-staging/` だけ。キャッシュ名は `c3dnote-stg-v0.5.2-stg`（消すのは `c3dnote-stg-` で始まる古い自分のキャッシュだけ。他アプリのキャッシュには触らない。GitHub への通信と Authorization つきの通信は控えない）
 - 通信先は同じサイトと `https://api.github.com` だけ（CSP の connect-src）
 - 計算は `js/calc.js`（画面なし・単体テスト付き）、画面は `js/calcview.js`、出典の一覧は `js/sources.js`（調査 `cocomi-3d-note-knowledge` の S01〜）
 - 仕様書（spec.md / spec.json）は schema 4（台帳: `status` / `essentials` / `parts` / `joints` / `look` / `next` / `open` / `decisions` を追加。答えていない古い質問は出さない）。schema 3 の説明（合格条件 `brief`・寸法の `source`/`flex`・`checks`・`trials`・`comparison`・`designer_checklist`・`unanswered` を追加。2までの項目はそのまま。`dimensions[].priority` は must/ai に加えて pending（まだ測ってない・未回答）が入ることがある）。schema 2 の説明: 1の項目はそのまま、`calculations` / `materials_reference` / `references` / 注意の `basis`（出典あり・推測・経験則）などを足しただけ

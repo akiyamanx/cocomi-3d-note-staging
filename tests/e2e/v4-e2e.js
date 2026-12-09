@@ -46,7 +46,7 @@ const cur = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.C3DAp
   page.on('dialog', (d) => { dialogs.push(d.type() + ':' + d.message().slice(0, 40)); d.type() === 'prompt' ? d.accept('テストの取り消し理由') : d.accept(); });
   await page.setViewport(VP);
   await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
-  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.5.1-stg'), '画面の版が v0.5.1-stg');
+  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.5.2-stg'), '画面の版が v0.5.2-stg');
   ok(await page.$('#tab-wizard') === null && await page.$('#panelWizard') === null, '長い質問の流れ（ウィザード）はない');
   ok(await page.$eval('#bottomNav', (e) => getComputedStyle(e).position === 'fixed'), '下のナビ（いちらん・この件・写真・せってい）がある');
 

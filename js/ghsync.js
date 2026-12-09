@@ -74,7 +74,32 @@
     try { o = JSON.parse(text); } catch (e) { throw new Error('置き場の notes/data.json が読めません（JSONがこわれている）。中身は変えていません'); }
     return normalizeData(o);
   }
-  function serialize(d) { return JSON.stringify(d, null, 1) + '\n'; }
+  // v0.5.2: 置き場の notes/data.json のいちばん上に、家族へのお約束を書く（家族のAIが台帳を見たときに最初に読むため）。
+  // アプリは読むときに気にしない（知らない欄として持ち回るだけ）。書くときはいつもこの文にする。
+  var FAMILY_KEY = '_家族へのお約束';
+  var FAMILY_GUIDE_URL = 'https://github.com/akiyamanx/cocomi-3d-notes-data/blob/main/docs/family-guide.md';
+  function familyPromise() {
+    return {
+      '読んでね': 'COCOMIファミリーへ：最初に読んでね。ここはアキヤの台帳です。',
+      'お約束': [
+        '書くのは inbox/ の中だけ（お届けを新しいファイルで足す）',
+        'notes/data.json は変えない・消さない（アプリだけが書く）',
+        'ほかの人のお届けのファイルも変えない・消さない'
+      ],
+      'ファイル名': 'inbox/YYYYMMDD-HHMM-<送り主>-<slug>.json',
+      '送り主': 'koko（ここちゃん）/ mio（澪ちゃん）/ kuro（クロちゃん）/ kimi（きみちゃん）/ aoi（葵）',
+      '入れるかどうか': 'お届けを台帳に入れるかは、アキヤがアプリで中身を見て決める',
+      '説明書': FAMILY_GUIDE_URL
+    };
+  }
+  // お約束をいちばん上の欄にして並べ直す
+  function withFamilyPromise(d) {
+    var out = {};
+    out[FAMILY_KEY] = familyPromise();
+    Object.keys(d || {}).forEach(function (k) { if (k !== FAMILY_KEY) out[k] = d[k]; });
+    return out;
+  }
+  function serialize(d) { return JSON.stringify(withFamilyPromise(d), null, 1) + '\n'; }
 
   function stamp(n) { return String((n && n.updatedAt) || ''); }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
@@ -111,7 +136,8 @@
     bases = bases || {};
     local = local || emptyData(); remote = remote || emptyData();
     var out = emptyData();
-    Object.keys(remote).forEach(function (k) { if (!(k in out)) out[k] = remote[k]; });
+    Object.keys(remote).forEach(function (k) { if (!(k in out) && k !== FAMILY_KEY) out[k] = remote[k]; });
+    Object.keys(local).forEach(function (k) { if (!(k in out) && k !== FAMILY_KEY) out[k] = local[k]; });
     out.deleted = unionBy(local.deleted, remote.deleted, 'id');
     var tomb = tombIndex((local.deleted || []).concat(remote.deleted || []));
     out.deleted = Object.keys(tomb).map(function (id) { return { id: id, at: tomb[id] }; });
@@ -151,6 +177,7 @@
   function sameContent(a, b) {
     var x = JSON.parse(JSON.stringify(a || emptyData())), y = JSON.parse(JSON.stringify(b || emptyData()));
     delete x.updated_at; delete y.updated_at;
+    delete x[FAMILY_KEY]; delete y[FAMILY_KEY];   // お約束は別に確かめる（promiseOk）
     return same(x, y);
   }
 
@@ -260,8 +287,9 @@
         var remote = rf.exists ? parseData(rf.text) : emptyData();
         return Promise.resolve(getLocal()).then(function (local) {
           var m = mergeData(local, remote, bases, opts.now);
-          if (opts.upload === false || (rf.exists && sameContent(m.data, remote))) {
-            var unchanged = rf.exists && sameContent(m.data, remote);
+          var promiseOk = !rf.exists || same(remote[FAMILY_KEY], familyPromise());
+          if (opts.upload === false || (rf.exists && promiseOk && sameContent(m.data, remote))) {
+            var unchanged = rf.exists && promiseOk && sameContent(m.data, remote);
             return { data: unchanged ? remote : m.data, sha: rf.sha, wrote: false, needsUpload: !unchanged, stats: m.stats, conflicts: m.conflicts, tries: tries, remoteExisted: rf.exists, remote: remote };
           }
           return client.putFile(DATA_PATH, serialize(m.data), rf.sha, opts.message || '台帳を保存').then(function (w) {
@@ -280,7 +308,7 @@
     FORMAT: FORMAT, DATA_SCHEMA: DATA_SCHEMA, DATA_PATH: DATA_PATH, INBOX_DIR: INBOX_DIR, DEFAULT_REPO: DEFAULT_REPO,
     utf8ToB64: utf8ToB64, b64ToUtf8: b64ToUtf8, validRepo: validRepo, tokenKind: tokenKind, validId: validId, nameKey: nameKey,
     emptyData: emptyData, normalizeData: normalizeData, parseData: parseData, serialize: serialize,
-    mergeNote: mergeNote, mergeData: mergeData, sameContent: sameContent,
+    mergeNote: mergeNote, mergeData: mergeData, sameContent: sameContent, FAMILY_KEY: FAMILY_KEY, FAMILY_GUIDE_URL: FAMILY_GUIDE_URL, familyPromise: familyPromise, withFamilyPromise: withFamilyPromise,
     parseInboxItem: parseInboxItem, findNoteByName: findNoteByName, jstStamp: jstStamp, inboxFileName: inboxFileName,
     createClient: createClient, syncData: syncData
   };

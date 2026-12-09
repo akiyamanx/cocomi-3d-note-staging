@@ -408,3 +408,7 @@ details.help summary{cursor:pointer;font-weight:700;color:var(--teal-d);min-heig
 .sender-badge.s-kimi{background:#fff4cf;color:#8a6400}
 .sender-badge.s-unknown{background:#eceff1;color:#556}
 .a-kuro{background:#6b3fb5}.a-kimi{background:#c9a227}
+
+/* v0.5.2: 家族へのお約束 */
+.family-notice{margin:.5em 0;padding:.6em .8em;border:2px solid #f0b429;border-radius:12px;background:#fff8e1;color:#3a2e00;font-size:.95em;line-height:1.6}
+.family-notice a{font-weight:700}
