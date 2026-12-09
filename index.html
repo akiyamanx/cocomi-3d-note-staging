@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>COCOMI3D設計ノート 台帳（お試し）</title>
 <meta name="description" content="3Dプリンターで作りたい部品を、決めたこと・寸法・試作の記録を残す台帳。仕様書ZIPも作れる（COCOMI WORKS シリーズ）">
@@ -14,15 +14,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="3D(お試し)">
-<link rel="stylesheet" href="css/app.css?v=0.4.1-stg">
-<link rel="stylesheet" href="opening.css?v=0.4.1-stg">
-<script src="js/profile.js?v=0.4.1-stg"></script>
-<script src="opening-scene.js?v=0.4.1-stg"></script>
-<script src="opening-audio.js?v=0.4.1-stg"></script>
-<script src="opening.js?v=0.4.1-stg"></script>
+<link rel="stylesheet" href="css/app.css?v=0.5.0-stg">
+<link rel="stylesheet" href="opening.css?v=0.5.0-stg">
+<script src="js/profile.js?v=0.5.0-stg"></script>
+<script src="opening-scene.js?v=0.5.0-stg"></script>
+<script src="opening-audio.js?v=0.5.0-stg"></script>
+<script src="opening.js?v=0.5.0-stg"></script>
 </head>
 <body>
-<script src="js/boot.js?v=0.4.1-stg"></script>
+<script src="js/boot.js?v=0.5.0-stg"></script>
 <main id="app">
 
 <!-- いちらん -->
@@ -36,6 +36,10 @@
     <button type="button" class="fchip" data-filter="all" aria-pressed="true">ぜんぶ</button>
     <button type="button" class="fchip" data-filter="active" aria-pressed="false">やり取り中</button>
     <button type="button" class="fchip" data-filter="done" aria-pressed="false">完成</button>
+  </div>
+  <div id="homeInbox" class="card home-inbox" hidden>
+    <button type="button" class="btn big" id="homeInboxBtn">📬 葵からのお届けを見る</button>
+    <p id="homeSyncLine" class="hint" hidden></p>
   </div>
   <ul id="noteList" class="plist" aria-label="件のいちらん"></ul>
   <p id="noteEmpty" class="empty" hidden>まだ何もありません。下の「練習する」か「あたらしい件をつくる」から始めてね。</p>
@@ -155,24 +159,53 @@
 </section>
 
 <!-- せってい -->
+<section id="screenInbox" class="screen" hidden aria-labelledby="inboxTitle">
+  <h1 id="inboxTitle" class="page-title">📬 葵からのお届け</h1>
+  <p class="hint">葵が GitHub の置き場に入れた「決めたこと」です。中身を見て、よければ台帳に入れてね。入れるまでは台帳は変わりません。同じお届けは二度入りません。</p>
+  <p id="inboxStatus" class="status" role="status" aria-live="polite"></p>
+  <div class="row wrap">
+    <button type="button" class="btn" id="btnInboxReload">🔄 お届けをもう一度確かめる</button>
+    <button type="button" class="btn primary" id="btnInboxAll" hidden>✅ ぜんぶ台帳に入れる</button>
+  </div>
+  <ul id="inboxList" class="inbox-list" aria-label="お届けのいちらん"></ul>
+  <p id="inboxEmpty" class="empty" hidden>新しいお届けはありません。</p>
+</section>
+
 <section id="screenSettings" class="screen" hidden aria-labelledby="setTitle">
   <h1 id="setTitle" class="page-title">⚙️ せってい</h1>
-  <div class="card">
-    <h2 class="card-title">☁️ 台帳の保管場所</h2>
-    <p>今は<b>この端末の中だけ</b>に保存しています。アキヤだけが見られる非公開の置き場（GitHub の <b>cocomi-3d-notes-data</b>）につなぐのは、次の段階です。</p>
-    <div class="field"><span class="lbl">置き場所</span><div class="fake-field">akiyamanx / cocomi-3d-notes-data（まだつないでいません）</div></div>
-    <div class="field"><span class="lbl">アクセスキー（トークン）</span><div class="fake-field">まだ入れられません（次の段階で、合言葉でかぎをかけて保存します）</div></div>
-    <p class="hint">この公開ページ自体には、記録も写真も入っていません。</p>
-  </div>
-  <div class="card">
-    <h2 class="card-title">🔒 キーの扱い（次の段階の約束）</h2>
-    <ul class="chk plain">
-      <li>キーは、この置き場<b>1つだけ</b>に使える専用のもの</li>
-      <li>できるのは「中身を読む・書く」だけ。削除や設定の変更はできない</li>
-      <li>使える期間を決めておく（例: 90日）。切れたら入れ直す</li>
-      <li>スマホの中では、<b>合言葉でかぎをかけて</b>保存。開くたびに合言葉を入れる</li>
-      <li>キーは、会話・コード・記録に書き込まない。スマホをなくしたら GitHub でキーを止める</li>
-    </ul>
+  <div class="card" id="syncCard">
+    <h2 class="card-title">☁️ GitHubに保存（スマホと Surface で同じ台帳）</h2>
+    <p class="hint">台帳を、アキヤだけが見られる非公開の置き場（GitHub）に置きます。この端末の中の台帳は、ネットがないときの控えとしてそのまま使えます。写真は送りません（写真はこの端末だけ）。</p>
+    <p id="ghStatus" class="status" role="status" aria-live="polite"></p>
+    <div class="row wrap">
+      <button type="button" class="btn primary" id="btnGhPush">⬆️ GitHubに保存</button>
+      <button type="button" class="btn" id="btnGhPull">⬇️ GitHubから読み込む</button>
+      <button type="button" class="btn" id="btnGhInbox">📬 葵からのお届けを見る</button>
+    </div>
+    <label class="row ghauto"><input type="checkbox" id="ghAuto" checked> 自動で同期する（開いたとき・直して少したったとき）</label>
+    <details class="ghsetup" id="ghSetup">
+      <summary>🔑 置き場と合鍵（はじめに1回だけ）</summary>
+      <div class="field"><label class="lbl" for="ghRepo">置き場（持ち主/リポジトリ名）</label>
+        <input id="ghRepo" type="text" maxlength="140" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></div>
+      <div class="field"><label class="lbl" for="ghToken">合鍵（GitHub のトークン）</label>
+        <p id="ghTokenState" class="hint"></p>
+        <input id="ghToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true">
+        <label class="row small"><input type="checkbox" id="ghTokenShow"> 入れた文字を見る（まわりに人がいないときだけ）</label></div>
+      <div class="row wrap">
+        <button type="button" class="btn primary" id="btnGhConnect">🔑 合鍵を保存してつなぐ</button>
+        <button type="button" class="btn ghost danger" id="btnGhForget">🗑 合鍵を消す</button>
+      </div>
+      <ul class="hint ghnotes">
+        <li>合鍵は、この端末のブラウザの中（localStorage）にだけ保存します。画面では伏せ字にし、記録・URL・GitHubの中には書きません。</li>
+        <li>合鍵は「cocomi-3d-notes-data だけ・Contents の読む/書く だけ・期限つき（1年くらい）」で作ってね。作り方: <a href="https://github.com/akiyamanx/cocomi-3d-note-staging/blob/main/docs/token-guide.md" target="_blank" rel="noopener noreferrer">合鍵の作り方（かんたん手順）</a></li>
+        <li>はじめてつなぐときは、送る前に端末の台帳の控えを自動で残します（ファイル＋この端末）。</li>
+        <li>スマホをなくしたら、GitHub でその合鍵を消してね（手順は上の作り方の最後）。</li>
+      </ul>
+      <div class="row wrap">
+        <button type="button" class="btn ghost" id="btnGhPreBackup" hidden>🗂 つなぐ前の控えを保存</button>
+        <button type="button" class="btn ghost" id="btnGhCopies" hidden>🗂 ぶつかった時の控えを保存</button>
+      </div>
+    </details>
   </div>
   <div class="card">
     <h2 class="card-title">📖 考え方の説明</h2>
@@ -293,21 +326,23 @@
   </div>
 </nav>
 <script src="vendor/jszip.min.js?v=3.10.2"></script>
-<script src="js/sources.js?v=0.4.1-stg"></script>
-<script src="js/calc.js?v=0.4.1-stg"></script>
-<script src="js/model.js?v=0.4.1-stg"></script>
-<script src="js/trial.js?v=0.4.1-stg"></script>
-<script src="js/wizard.js?v=0.4.1-stg"></script>
-<script src="js/ledger.js?v=0.4.1-stg"></script>
-<script src="js/spec.js?v=0.4.1-stg"></script>
-<script src="js/zipper.js?v=0.4.1-stg"></script>
-<script src="js/db.js?v=0.4.1-stg"></script>
-<script src="js/draw.js?v=0.4.1-stg"></script>
-<script src="js/editor.js?v=0.4.1-stg"></script>
-<script src="js/calcview.js?v=0.4.1-stg"></script>
-<script src="js/goalview.js?v=0.4.1-stg"></script>
-<script src="js/trialview.js?v=0.4.1-stg"></script>
-<script src="js/ledgerview.js?v=0.4.1-stg"></script>
-<script src="js/app.js?v=0.4.1-stg"></script>
+<script src="js/sources.js?v=0.5.0-stg"></script>
+<script src="js/calc.js?v=0.5.0-stg"></script>
+<script src="js/model.js?v=0.5.0-stg"></script>
+<script src="js/trial.js?v=0.5.0-stg"></script>
+<script src="js/wizard.js?v=0.5.0-stg"></script>
+<script src="js/ledger.js?v=0.5.0-stg"></script>
+<script src="js/spec.js?v=0.5.0-stg"></script>
+<script src="js/zipper.js?v=0.5.0-stg"></script>
+<script src="js/db.js?v=0.5.0-stg"></script>
+<script src="js/draw.js?v=0.5.0-stg"></script>
+<script src="js/editor.js?v=0.5.0-stg"></script>
+<script src="js/calcview.js?v=0.5.0-stg"></script>
+<script src="js/goalview.js?v=0.5.0-stg"></script>
+<script src="js/trialview.js?v=0.5.0-stg"></script>
+<script src="js/ledgerview.js?v=0.5.0-stg"></script>
+<script src="js/ghsync.js?v=0.5.0-stg"></script>
+<script src="js/syncview.js?v=0.5.0-stg"></script>
+<script src="js/app.js?v=0.5.0-stg"></script>
 </body>
 </html>

@@ -46,7 +46,7 @@ const cur = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.C3DAp
   page.on('dialog', (d) => { dialogs.push(d.type() + ':' + d.message().slice(0, 40)); d.type() === 'prompt' ? d.accept('テストの取り消し理由') : d.accept(); });
   await page.setViewport(VP);
   await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
-  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.4.1-stg'), '画面の版が v0.4.1-stg');
+  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.5.0-stg'), '画面の版が v0.5.0-stg');
   ok(await page.$('#tab-wizard') === null && await page.$('#panelWizard') === null, '長い質問の流れ（ウィザード）はない');
   ok(await page.$eval('#bottomNav', (e) => getComputedStyle(e).position === 'fixed'), '下のナビ（いちらん・この件・写真・せってい）がある');
 
@@ -216,8 +216,8 @@ const cur = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.C3DAp
   await page.click('#homeFilter [data-filter="all"]'); await sleep(200);
   await page.click('#navSet'); await page.waitForSelector('#screenSettings:not([hidden])'); await sleep(200);
   const set = await page.$eval('#screenSettings', (e) => e.textContent);
-  ok(set.includes('cocomi-3d-notes-data') && set.includes('まだつないでいません') && set.includes('合言葉'), 'せっていに 保管場所（まだつないでいない）と 合言葉の約束');
-  ok(!/ghp_|github_pat_/.test(await page.content()), '画面にキーらしき文字はない');
+  ok(set.includes('GitHubに保存') && set.includes('つないでいません') && (await page.$eval('#ghRepo', (e) => e.value)) === 'akiyamanx/cocomi-3d-notes-data', 'せっていに GitHubに保存（まだつないでいない・置き場の名前は入っている）');
+  ok(!/github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{20,}/.test(await page.content()), '画面にキーらしき文字はない（説明の「github_pat_ で始まる」は除く）');
   await noOverflow(page, 'せってい');
   await shot(page, 'v4-11-settings', true);
   // 再読み込みしても残る

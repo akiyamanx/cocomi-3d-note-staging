@@ -123,9 +123,9 @@
 
   // ---------- ホーム ----------
   function showScreen(id) {
-    ['screenHome', 'screenNote', 'screenEditor', 'screenSettings'].forEach(function (s) { $(s).hidden = s !== id; });
+    ['screenHome', 'screenNote', 'screenEditor', 'screenSettings', 'screenInbox'].forEach(function (s) { $(s).hidden = s !== id; });
     $('bottomNav').hidden = id === 'screenEditor';
-    var cur = id === 'screenHome' ? 'list' : (id === 'screenSettings' ? 'set' : (id === 'screenNote' ? (st.tab === 'gallery' ? 'photos' : 'proj') : ''));
+    var cur = id === 'screenHome' ? 'list' : (id === 'screenSettings' || id === 'screenInbox' ? 'set' : (id === 'screenNote' ? (st.tab === 'gallery' ? 'photos' : 'proj') : ''));
     document.querySelectorAll('#bottomNav [data-nav]').forEach(function (b) {
       var k = b.getAttribute('data-nav');
       if (k === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -163,6 +163,11 @@
     if (h === '#settings') {
       flush(); st.note = null; ED.close(); dropImgCache(); closeSheet(); clearUrls();
       showScreen('screenSettings'); renderSettings();
+      return;
+    }
+    if (h === '#inbox') {
+      flush(); st.note = null; ED.close(); dropImgCache(); closeSheet(); clearUrls();
+      showScreen('screenInbox'); if (window.C3DSyncView) window.C3DSyncView.renderInbox(true);
       return;
     }
     var m = /^#note\/([^/]+)(?:\/([a-z]+))?$/.exec(h);
@@ -596,6 +601,7 @@
     $('migText').textContent = d ? 'v0.4.0 にする前のノート ' + d.notes.length + '件の控えを、この端末に残してあります（' + fmtDate(d.exported_at) + '）。写真は元のまま残っています。' : (st.migFailed ? '移行前の控えを端末に残せませんでした。上の「全部をバックアップに保存」で控えを取ってね。' : '');
     $('btnMigBackup').hidden = !d;
     renderSound();
+    if (window.C3DSyncView) window.C3DSyncView.renderSettings();
   }
   function downloadMigBackup() {
     var d = migData(); if (!d) return;
@@ -605,7 +611,7 @@
 
   // ---------- 起動 ----------
   function init() {
-    $('verText').textContent = P.appName + ' ' + P.version + '・保存先: この端末（' + P.dbName + '）';
+    $('verText').textContent = P.appName + ' ' + P.version + '・保存先: この端末（' + P.dbName + '）＋つないだら GitHub の非公開の置き場';
     fillSheetOptions();
     on('btnOpSound', 'click', function () {
       var next = !soundOn();
@@ -679,6 +685,12 @@
     on('btnMigBackup', 'click', downloadMigBackup);
     setupInstall();
     makeMigBackup();
+    // GitHub 同期（v0.5.0）: 置き場から台帳が入れかわったら、今の画面を読み直す
+    if (window.C3DSyncView) window.C3DSyncView.init({ onDataChanged: function () {
+      var h = location.hash || '';
+      if (!h) renderHome();
+      else if (/^#note\//.test(h)) { (st.saveT ? flush() : Promise.resolve()).then(function () { st.note = null; route(); }); }
+    } });
     window.addEventListener('hashchange', route);
     route();
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
