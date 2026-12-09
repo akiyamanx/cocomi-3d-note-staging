@@ -1,4 +1,4 @@
-// 単体テスト v0.5.0: GitHub 同期（台帳の合わせ方・ぶつかったときの読み直し・お届けの形・合鍵を外に出さない）
+// 単体テスト v0.5.1: GitHub 同期（台帳の合わせ方・ぶつかったときの読み直し・お届けの形・合鍵を外に出さない）
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');

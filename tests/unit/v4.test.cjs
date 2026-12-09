@@ -48,7 +48,7 @@ test('いきさつ: だれ・種類は決まった中から。知らない名前
   const f = L.normDecision({ who: '田中さん', kind: 'xxx', text: 'b' });
   assert.strictEqual(f.who, 'other'); assert.strictEqual(f.whoName, '田中さん'); assert.strictEqual(f.kind, 'memo');
   assert.strictEqual(L.whoLabel(f.who, f.whoName), '田中さん');
-  assert.deepStrictEqual(L.WHO.map((x) => x[1]), ['アキヤ', '葵', '澪', 'ここちゃん', 'その他']);
+  assert.deepStrictEqual(L.WHO.map((x) => x[1]), ['アキヤ', '葵', '澪', 'ここちゃん', 'クロちゃん', 'きみちゃん', 'その他']);
 });
 
 test('5つの必須チェックと自動の状態', () => {

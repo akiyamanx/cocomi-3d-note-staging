@@ -1,0 +1,22 @@
+{
+ "cocomi3d_inbox": 1,
+ "id": "inbox_20261209-2132_x_q",
+ "created_at": "2026-12-09T21:30:00+09:00",
+ "title": "<b>だれから？</b>",
+ "project": {
+  "name": "サイコロ",
+  "create_if_missing": false
+ },
+ "import": {
+  "cocomi3d_import": 1,
+  "note": "サイコロ",
+  "decisions": [
+   {
+    "who": "クロちゃん",
+    "kind": "question",
+    "text": "質問です"
+   }
+  ]
+ },
+ "from": "<script>alert(1)</script>"
+}

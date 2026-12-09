@@ -17,7 +17,7 @@
   function reset(n) { if (V.noteId !== n.id) { V.noteId = n.id; V.logFilter = 'all'; V.galFilter = 'all'; V.editPart = ''; V.editJoint = ''; V.parsed = null; V.undo = null; V.importText = ''; } }
   var STATUS_CLS = { talk: 'b-talk', wait: 'b-wait', meas: 'b-meas', fix: 'b-fix', done: 'b-done' };
   function statusBadge(n) { var b = el('span', 'badge ' + (STATUS_CLS[L.status(n)] || 'b-talk'), L.statusText(n)); return b; }
-  var AV = { aki: ['ア', 'a-aki'], aoi: ['葵', 'a-aoi'], mio: ['澪', 'a-mio'], koko: ['こ', 'a-ko'], other: ['他', 'a-other'] };
+  var AV = { aki: ['ア', 'a-aki'], aoi: ['葵', 'a-aoi'], mio: ['澪', 'a-mio'], koko: ['こ', 'a-ko'], kuro: ['ク', 'a-kuro'], kimi: ['き', 'a-kimi'], other: ['他', 'a-other'] };
 
   // 写真のサムネイル（URLは app 側でまとめて片づける）
   function thumbBox(api, photoId, alt, cls) {
@@ -196,6 +196,7 @@
       var box = el('div', 'box');
       var who = el('div', 'who'); who.appendChild(el('b', null, L.whoLabel(d.who, d.whoName))); who.appendChild(document.createTextNode(' ・ ' + L.jst(d.at)));
       box.appendChild(who);
+      if (d.via && d.via.from) { var vb0 = el('div', 'via-badge'); vb0.appendChild(el('span', 'sender-badge s-' + d.via.from, '📬 ' + L.senderLabel(d.via.from) + 'のお届け')); box.appendChild(vb0); }
       var p = el('p'); p.appendChild(el('span', 'kind k-' + d.kind, L.kindLabel(d.kind))); p.appendChild(document.createTextNode(d.text)); box.appendChild(p);
       if (d.why) box.appendChild(el('div', 'why', d.why));
       if (d.voided) box.appendChild(el('div', 'why', '取り消し' + (d.voidWhy ? '：' + d.voidWhy : '')));
@@ -373,10 +374,18 @@
       else st.textContent = 'この端末ではコピーできません。下の文を長押しで選んでね';
     }));
     sc.appendChild(st); sc.appendChild(pre);
+    var kb = btn('🌸 ここちゃんに渡す用で書き出す', '', 'kokoExport', function () {
+      var t = L.summary(api.note(), { version: P.version, forKoko: true });
+      pre.textContent = t; pre.setAttribute('aria-label', 'ここちゃんに渡す用のまとめ');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { st.textContent = '🌸 ここちゃんに渡す用の文をコピーしました（' + t.length + '文字）。AI Studio に貼ってね'; }, function () { st.textContent = 'コピーできませんでした。下の文を長押しで選んでね'; });
+      else st.textContent = 'この端末ではコピーできません。下の文を長押しで選んでね';
+    });
+    sc.appendChild(kb);
+    sc.appendChild(el('p', 'hint', '🌸 ここちゃんは GitHub を読めないので、この文をコピーして Google AI Studio に貼ってね。ここちゃんの返事は、下の「取り込み文」に貼れば入れられます（先頭に「送り主: ここ」とあると、ここちゃんからとして残ります）。'));
     host.appendChild(sc);
 
     var ic = card('📥 葵からの取り込み文'); ic.id = 'aoiImport';
-    ic.appendChild(el('p', 'hint', '葵ちゃんが作った「取り込み文」を貼って「読み取る」を押すと、何が変わるかを先に見せます。よければ「取り込む」。前の号は上書きしません。'));
+    ic.appendChild(el('p', 'hint', '家族（🌸ここちゃん・🌙澪ちゃん・🔮クロちゃん・🌟きみちゃん・🦋葵）が作った「取り込み文」を貼って「読み取る」を押すと、何が変わるかを先に見せます。よければ「取り込む」。前の号は上書きしません。'));
     var ta = area(V.importText, 100000, '{"cocomi3d_import":1, ...} か、「決めた: 〜」の行', 6); ta.id = 'aoiIn'; ta.setAttribute('aria-label', '取り込み文');
     ta.addEventListener('input', function () { V.importText = ta.value; if (V.parsed) { V.parsed = null; drawPreview(); } });
     ic.appendChild(ta);
@@ -414,11 +423,11 @@
         api.replaceNote(old).then(function () { api.toast('取り込みの前にもどしました'); renderAoi(api); });
       }));
     }
-    var det = el('details', 'help'); det.appendChild(el('summary', null, '取り込み文の書き方（葵ちゃん向け）'));
+    var det = el('details', 'help'); det.appendChild(el('summary', null, '取り込み文の書き方（家族向け）'));
     det.appendChild(el('p', 'hint', 'JSON の形（```json で囲んでもOK）:'));
     det.appendChild(el('pre', 'spec-preview', L.IMPORT_EXAMPLE));
     det.appendChild(el('p', 'hint', '使える項目: decisions（いきさつ）/ dims（写真に矢印がある寸法の番号）/ prints（第N号の記録・次の号）/ parts / joints / look / next（入れかえ）/ open / brief / status / noJoints。固定された号は変えません。'));
-    det.appendChild(el('p', 'hint', '1行ずつの形: 「決めた: 〜」「助言: 〜」「補正: 〜」「結果: 〜」「質問: 〜」「メモ: 〜」「次: アキヤ: 〜」「未定: 〜」。行の頭に [澪] のように書くと「だれ」になります。「理由: 〜」も付けられます。'));
+    det.appendChild(el('p', 'hint', '1行ずつの形: 「決めた: 〜」「助言: 〜」「補正: 〜」「結果: 〜」「質問: 〜」「メモ: 〜」「次: アキヤ: 〜」「未定: 〜」。行の頭に [澪] のように書くと「だれ」になります。「理由: 〜」も付けられます。先頭に「送り主: ここ」のように1行書くと、取り込んだ記録に「🌸ここちゃんから」と残ります（送り主: koko / mio / kuro / aoi / kimi）。'));
     ic.appendChild(det);
     host.appendChild(ic);
   }

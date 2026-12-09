@@ -1,0 +1,22 @@
+{
+ "cocomi3d_inbox": 1,
+ "id": "inbox_20261209-2131_kimi_test",
+ "created_at": "2026-12-09T21:30:00+09:00",
+ "title": "サイコロ：試し刷りの見どころ",
+ "project": {
+  "name": "サイコロ",
+  "create_if_missing": false
+ },
+ "import": {
+  "cocomi3d_import": 1,
+  "note": "サイコロ",
+  "decisions": [
+   {
+    "who": "クロちゃん",
+    "kind": "memo",
+    "text": "<img src=x onerror=alert(1)>文字の読みやすさを見てね"
+   }
+  ]
+ },
+ "from": "きみちゃん"
+}

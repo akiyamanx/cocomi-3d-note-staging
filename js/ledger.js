@@ -7,7 +7,22 @@
     root.C3DTrial || (typeof require === 'function' ? require('./trial.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = m; else root.C3DLedger = m;
 })(typeof window !== 'undefined' ? window : this, function (M, T) {
-  var WHO = [['aki', 'アキヤ'], ['aoi', '葵'], ['mio', '澪'], ['koko', 'ここちゃん'], ['other', 'その他']];
+  var WHO = [['aki', 'アキヤ'], ['aoi', '葵'], ['mio', '澪'], ['koko', 'ここちゃん'], ['kuro', 'クロちゃん'], ['kimi', 'きみちゃん'], ['other', 'その他']];
+  // COCOMI 家族（お届けの送り主）
+  var FAMILY = { koko: { emoji: '🌸', name: 'ここちゃん' }, mio: { emoji: '🌙', name: '澪ちゃん' }, kuro: { emoji: '🔮', name: 'クロちゃん' },
+    aoi: { emoji: '🦋', name: '葵' }, kimi: { emoji: '🌟', name: 'きみちゃん' }, unknown: { emoji: '❓', name: '不明' } };
+  var FAMILY_ALIAS = { koko: 'koko', 'ここ': 'koko', 'ここちゃん': 'koko', mio: 'mio', '澪': 'mio', 'みお': 'mio', '澪ちゃん': 'mio', 'おねえちゃん': 'mio', 'お姉ちゃん': 'mio',
+    kuro: 'kuro', 'クロ': 'kuro', 'くろ': 'kuro', 'クロちゃん': 'kuro', aoi: 'aoi', '葵': 'aoi', 'あおい': 'aoi', '葵ちゃん': 'aoi',
+    kimi: 'kimi', 'きみ': 'kimi', 'キミ': 'kimi', 'きみちゃん': 'kimi' };
+  // 送り主をそろえる。書いていなければ 葵（前からのお届け）、知らない名前は 不明
+  function senderKey(v) {
+    if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return 'aoi';
+    if (typeof v !== 'string') return 'unknown';
+    var t = v.normalize('NFKC').replace(/[\s\u3000]/g, '').replace(/から$/, '').replace(/^[^A-Za-z0-9\u3040-\u30ff\u4e00-\u9fff]+/, '');
+    if (!t) return 'unknown';
+    return FAMILY_ALIAS[t] || FAMILY_ALIAS[t.toLowerCase()] || 'unknown';
+  }
+  function senderLabel(key) { var f = FAMILY[key] || FAMILY.unknown; return f.emoji + f.name + 'から'; }
   var KINDS = [['decide', '決めた'], ['advice', '助言'], ['fix', '補正'], ['result', '結果'], ['question', '質問'], ['memo', 'メモ']];
   var STATUSES = [['talk', '相談中'], ['wait', '印刷待ち'], ['meas', '測定待ち'], ['fix', '補正中'], ['done', '完成']];
   var SHAPES = [['', 'まだ決めていない'], ['box', '四角・きっちり'], ['curve', 'まるい・曲線']];
@@ -34,19 +49,30 @@
     for (var i = 0; i < WHO.length; i++) if (WHO[i][0] === t || WHO[i][1] === t) return { who: WHO[i][0], name: '' };
     if (/^(アキヤ|あきや|akiya)/i.test(t)) return { who: 'aki', name: '' };
     if (/^(葵|あおい|aoi)/i.test(t)) return { who: 'aoi', name: '' };
-    if (/^(澪|みお|mio)/i.test(t)) return { who: 'mio', name: '' };
+    if (/^(澪|みお|mio|お姉ちゃん|おねえちゃん)/i.test(t)) return { who: 'mio', name: '' };
+    if (/^(クロ|くろ|kuro)/i.test(t)) return { who: 'kuro', name: '' };
+    if (/^(きみ|キミ|kimi)/i.test(t)) return { who: 'kimi', name: '' };
     if (/^(ここ|koko)/i.test(t)) return { who: 'koko', name: '' };
     return { who: 'other', name: s(t, 30) };
   }
 
   // ---------- 1つずつの形 ----------
+  function r2via(out, via) {
+    var id = String(via.inbox_id).replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 80);
+    if (!id) return;
+    var f = ['koko', 'mio', 'kuro', 'aoi', 'kimi'].indexOf(via.from) >= 0 ? via.from : 'unknown';
+    out.via = { inbox_id: id, from: f };
+  }
+  var inboxParse = false;   // お届けの中身を読むときは true（中身が自分で「お届けから」の印を付けられないように）
   function normDecision(x) {
     x = x || {};
     var k = oneOf(x.kind, KINDS, ''); if (!k) { var kk = KINDS.filter(function (o) { return o[1] === x.kind; })[0]; k = kk ? kk[0] : 'memo'; }
     var w = oneOf(x.who, WHO, ''); var name = s(x.whoName, 30);
     if (!w) { var r = whoFrom(x.who); w = r.who; name = name || r.name; }
-    return { id: idOr(x.id, 'dec'), at: iso(x.at), who: w, whoName: w === 'other' ? name : '', kind: k, text: s(x.text, 1000), why: s(x.why, 600),
+    var out = { id: idOr(x.id, 'dec'), at: iso(x.at), who: w, whoName: w === 'other' ? name : '', kind: k, text: s(x.text, 1000), why: s(x.why, 600),
       voided: !!x.voided, voidWhy: s(x.voidWhy, 300) };
+    if (!inboxParse && x.via && typeof x.via === 'object' && typeof x.via.inbox_id === 'string') r2via(out, x.via);
+    return out;
   }
   function normPart(x) {
     x = x || {};
@@ -129,7 +155,7 @@
   function summary(n, opts) {
     opts = opts || {};
     var L = [];
-    L.push('# 台帳のまとめ: ' + one(n.name));
+    L.push(opts.forKoko ? '# ここちゃんへ：台帳のまとめ「' + one(n.name) + '」' : '# 台帳のまとめ: ' + one(n.name));
     L.push('（COCOMI3D設計ノート ' + (opts.version || '') + ' から。写真は入っていません。単位はmm）');
     L.push('');
     L.push('## いまの状態');
@@ -199,6 +225,20 @@
     L.push('');
     L.push('## 約束');
     L.push('- ぶつからない確認は、強さの確認ではありません。計算だけでは、安全や長持ちは証明できません。');
+    if (opts.forKoko) {
+      L.push('- 返事は、下の形の文章で返してください（アキヤがアプリの「📥 取り込み文」に貼って、中身を確かめてから入れます）:');
+      L.push('');
+      L.push('```');
+      L.push('送り主 → ここ');
+      L.push('助言 → （ここちゃんの考え）');
+      L.push('質問 → （アキヤに聞きたいこと）');
+      L.push('次 → アキヤ → （次にやること）');
+      L.push('未定 → （まだ決まっていないこと）');
+      L.push('```');
+      L.push('- 返事のときは、上の「→」を「:」に変えて、かっこの中を書きかえてください（例: 送り主: ここ ／ 助言: 角はR2のほうがよさそう）。');
+      L.push('- 使える言葉: 決めた / 助言 / 補正 / 結果 / 質問 / メモ / 次 / 未定。「理由: 〜」も付けられます。');
+      return L.join('\n') + '\n';
+    }
     L.push('- 返事は「葵からの取り込み文」（cocomi3d_import の JSON）で返すと、アプリにそのまま取り込めます。');
     return L.join('\n') + '\n';
   }
@@ -220,9 +260,12 @@
   var LINE_KINDS = { '決めた': 'decide', '決定': 'decide', '助言': 'advice', '補正': 'fix', '結果': 'result', '質問': 'question', 'メモ': 'memo' };
   function parseLines(text) {
     var out = { decisions: [], next: [], open: [] }, bad = [];
+    var sender = null;
     String(text || '').split(/\r?\n/).slice(0, 400).forEach(function (raw) {
       var ln = raw.trim(); if (!ln) return;
-      var who = 'aoi', name = '';
+      var ms = /^(?:送り主|おくりぬし|from)\s*[:：]\s*(.{1,30})$/i.exec(ln);
+      if (ms) { sender = senderKey(ms[1]); return; }
+      var who = sender && sender !== 'unknown' ? sender : 'aoi', name = '';
       var mw = /^[[［【]([^\]］】]{1,30})[\]］】]\s*/.exec(ln);
       if (mw) { var r = whoFrom(mw[1]); who = r.who; name = r.name; ln = ln.slice(mw[0].length); }
       var m = /^(決めた|決定|助言|補正|結果|質問|メモ|次|未定)\s*[:：]\s*(.+)$/.exec(ln);
@@ -234,27 +277,44 @@
       else out.decisions.push({ who: who, whoName: name, kind: LINE_KINDS[m[1]], text: body, why: why });
     });
     if (!out.next.length) delete out.next;   // 行の形で「次:」がないときは、今の「次にやること」を消さない
-    return { data: out, bad: bad };
+    return { data: out, bad: bad, sender: sender };
   }
   // 読むだけ（ノートは変えない）。plan.changes を画面で見せて、確認してから applyImport する。
   function parseImport(text, note) {
+    var was = inboxParse; inboxParse = true;   // 外から来た取り込み文は、自分で「お届けから」の印を付けられない
+    try { return parseImportInner(text, note); } finally { inboxParse = was; }
+  }
+  function parseImportInner(text, note) {
     var res = { ok: false, error: '', changes: [], warnings: [], plan: null };
     var t = String(text || '');
     if (!t.trim()) { res.error = '取り込み文が空です'; return res; }
     if (t.length > IMPORT_MAX) { res.error = '長すぎます（10万文字まで）'; return res; }
     var data = extractJson(t), bad = [];
     if (data === undefined) { res.error = 'JSONの形が読めません（かっこ・カンマを確かめてね）'; return res; }
-    if (data === null && (/^\s*(```|\{)/.test(t) || /cocomi3d_import/.test(t))) { res.error = 'JSONの形が読めません（最後の } まで貼れているか確かめてね）'; return res; }
-    if (data === null) { var pl = parseLines(t); data = pl.data; bad = pl.bad; }
+    if (data === null && (/^\s*\{/.test(t) || /cocomi3d_import/.test(t) || (/^\s*```/.test(t) && !/^\s*\**\s*(?:送り主|おくりぬし|from|決めた|決定|助言|補正|結果|質問|メモ|次|未定)\s*[:：]/im.test(t.replace(/```[a-z]*/gi, ''))))) { res.error = 'JSONの形が読めません（最後の } まで貼れているか確かめてね）'; return res; }
+    var sender = null;
+    if (data === null) {
+      // 「送り主: ここ」の行があって、返事の文に ``` の囲みがあるときは、囲みの外の行も読む
+      var pl = parseLines(t);
+      if (pl.bad.length && /```/.test(t) && pl.sender) {
+        var pl2 = parseLines(t.replace(/```[a-z]*/gi, ''));
+        if (pl2.bad.length < pl.bad.length) pl = pl2;
+      }
+      data = pl.data; bad = pl.bad; sender = pl.sender;
+    }
     else if (!data || typeof data !== 'object' || Array.isArray(data)) { res.error = '取り込み文の形ではありません'; return res; }
     else if (data.cocomi3d_import == null) { res.error = '「cocomi3d_import」が入っていません。葵が作った取り込み文を貼ってね'; return res; }
     else if (Number(data.cocomi3d_import) > 1) { res.error = '新しい形の取り込み文です。アプリを更新してね'; return res; }
     if (bad.length) res.warnings.push('読めなかった行が ' + bad.length + ' 行あります（例: 「' + bad[0] + '」）。「決めた: 〜」のように書いてね');
     if (data.note && one(data.note) !== one(note.name)) res.warnings.push('取り込み文の件名「' + s(data.note, 60) + '」が、このノート「' + note.name + '」と違います。合っているか確かめてね');
-    var plan = { decisions: [], dims: [], prints: [], parts: [], joints: [], look: null, next: null, open: [], brief: null, status: null, noJoints: null };
+    if (data.sender !== undefined || data.from !== undefined) sender = senderKey(data.sender !== undefined ? data.sender : data.from);
+    var plan = { decisions: [], dims: [], prints: [], parts: [], joints: [], look: null, next: null, open: [], brief: null, status: null, noJoints: null, sender: sender };
     var C = res.changes;
     function arr(v, max) { return Array.isArray(v) ? v.slice(0, max) : []; }
-    arr(data.decisions, 200).forEach(function (x) { var d = normDecision(typeof x === 'string' ? { text: x } : x); if (!x || !x.at) d.at = new Date().toISOString(); if (d.text) { plan.decisions.push(d); C.push('いきさつを足す: ' + whoLabel(d.who, d.whoName) + '【' + kindLabel(d.kind) + '】' + d.text.slice(0, 60)); } });
+    arr(data.decisions, 200).forEach(function (x) {
+      if (sender && sender !== 'unknown' && x && typeof x === 'object' && x.who === undefined) x = Object.assign({}, x, { who: sender });
+      if (sender && sender !== 'unknown' && typeof x === 'string') x = { text: x, who: sender };
+      var d = normDecision(typeof x === 'string' ? { text: x } : x); if (!x || !x.at) d.at = new Date().toISOString(); if (d.text) { plan.decisions.push(d); C.push('いきさつを足す: ' + whoLabel(d.who, d.whoName) + '【' + kindLabel(d.kind) + '】' + d.text.slice(0, 60)); } });
     arr(data.dims, 100).forEach(function (x) {
       x = x || {};
       var no = Math.floor(Number(x.no)); var f = M.findDimByNo(note, no);
@@ -345,7 +405,9 @@
       plan.brief.criteria.forEach(function (c) { if (c.text && !b.criteria.some(function (q) { return q.text === c.text; })) b.criteria.push(c); });
     }
     if (plan.status !== null && plan.status !== undefined) note.status = plan.status;
-    note.decisions.push(normDecision({ at: now, who: 'aoi', kind: 'memo', text: '葵からの取り込み文を取り込んだ（' + planCount(plan) + '）' }));
+    var sd = plan.sender;
+    note.decisions.push(normDecision({ at: now, who: sd && sd !== 'unknown' ? sd : 'aoi', kind: 'memo',
+      text: (sd ? senderLabel(sd) + 'の' : '葵からの') + '取り込み文を取り込んだ（' + planCount(plan) + '）' }));
     return note;
   }
   function planCount(plan) {
@@ -373,7 +435,7 @@
 
   return {
     WHO: WHO, KINDS: KINDS, STATUSES: STATUSES, SHAPES: SHAPES, MAKES: MAKES, JOINT_KINDS: JOINT_KINDS, CURVE_NOTE: CURVE_NOTE, IMPORT_EXAMPLE: IMPORT_EXAMPLE,
-    whoLabel: whoLabel, whoFrom: whoFrom, kindLabel: kindLabel, statusLabel: statusLabel, shapeLabel: shapeLabel, makeLabel: makeLabel, jointKindLabel: jointKindLabel,
+    whoLabel: whoLabel, whoFrom: whoFrom, senderKey: senderKey, senderLabel: senderLabel, FAMILY: FAMILY, kindLabel: kindLabel, statusLabel: statusLabel, shapeLabel: shapeLabel, makeLabel: makeLabel, jointKindLabel: jointKindLabel,
     normDecision: normDecision, normPart: normPart, normJoint: normJoint, normLook: normLook, normItem: normItem, lookIsEmpty: lookIsEmpty,
     migrate: migrate, autoStatus: autoStatus, status: status, statusText: statusText, essentials: essentials, lastPrint: lastPrint,
     jointGap: jointGap, gapJudge: gapJudge, addDecision: addDecision, sortedDecisions: sortedDecisions,

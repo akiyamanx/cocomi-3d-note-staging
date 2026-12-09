@@ -6,13 +6,22 @@ COCOMI WORKS シリーズ。3Dプリンター（Bambu Lab P2S）で作りたい�
 - お試し版URL: https://akiyamanx.github.io/cocomi-3d-note-staging/
 - 本番はまだありません（本番は `/cocomi-3d-note/` を予定。DB名・キャッシュ名は自動で分かれます）
 
+## 使い方（v0.5.1・家族からのお届け）
+COCOMI家族のみんな（🌸ここちゃん・🌙澪ちゃん・🔮クロちゃん・🌟きみちゃん・🦋葵）が「お届け」を送れるようにしました。台帳に入れるかは、これまでどおりアキヤがアプリで中身を見て決めます。
+- **送り主 `from`**: お届けのファイルに `koko` / `mio` / `kuro` / `kimi` / `aoi`。書いていなければ **🦋葵から**（前からのお届け）、知らない名前は **❓不明から**
+- 「📬 家族からのお届けを見る」のいちらんに、送り主を名前と絵文字で出す（例: 「🔮クロちゃんから」）。入れたお届けで足されたいきさつにも「📬 🔮クロちゃんからのお届け」が付く（入れた記録は「🔮クロちゃんからのお届け「…」を台帳に入れた」）
+- お届けの中身は信用しない文字として扱う: 画面は文字としてだけ出す（HTMLは動かない）、制御文字は消す、大きさに上限（ファイル10万文字・題120・ひとこと600）。中身が自分で「お届けから」の印を付けることはできない
+- ファイル名の決まり: `inbox/YYYYMMDD-HHMM-<送り主>-<名前>.json`（同時に書いてもぶつかりにくい）。家族向けの書き方: 置き場リポの `docs/family-guide.md`
+- **🌸 ここちゃんに渡す用で書き出す**（ノートの「葵とやりとり」タブ）: この件の台帳を、ここちゃん（Google AI Studio）にそのまま貼れる文章でコピーする。最後に、ここちゃんが返事を書く形（「送り主: ここ」＋「助言: 〜」など）が入っている
+- 取り込み文: 先頭（どこでも）に **「送り主: ここ」** の1行があると、だれも書いていない行はここちゃんになり、取り込んだ記録は「🌸ここちゃんからの取り込み文を取り込んだ」になる。``` で囲まれた行の形の返事も読める
+
 ## 使い方（v0.5.0・GitHubに保存）
 台帳を、アキヤだけが見られる非公開の置き場 **akiyamanx/cocomi-3d-notes-data**（GitHub）に置けるようにしました。スマホと Surface で同じ台帳が見られます。
 - **せってい → ☁️ GitHubに保存**: 置き場（最初から入っている）と合鍵（GitHub の Fine-grained トークン）を入れて「🔑 合鍵を保存してつなぐ」。作り方は [docs/token-guide.md](docs/token-guide.md)
-- ボタン: **⬆️ GitHubに保存**（合わせて保存）／**⬇️ GitHubから読み込む**（持ってくるだけ）／**📬 葵からのお届けを見る**／**🗑 合鍵を消す**。「自動で同期する」で、開いたとき・直して少したったときに自動で合わせる
+- ボタン: **⬆️ GitHubに保存**（合わせて保存）／**⬇️ GitHubから読み込む**（持ってくるだけ）／**📬 家族からのお届けを見る**／**🗑 合鍵を消す**。「自動で同期する」で、開いたとき・直して少したったときに自動で合わせる
 - 状態の行: 「最終同期: 12/9 21:05（日本時間）」か、ふつうの日本語のエラー（合鍵が使えません／権限が足りません／つながりませんでした など）
 - はじめてつなぐときは、送る前に端末の台帳の控えを自動で残す（JSONファイル＋端末の localStorage。「バックアップファイルを読み込む」で戻せる形）。置き場が空なら端末の台帳を上げ、両方にあれば id ごとに合わせる（何も消さない）
-- **📬 葵からのお届け**: 葵が置き場の `inbox/` に入れた「決めたこと」を、中身（全文）・入れる先の件を見てから「✅ これを台帳に入れる」／「✅ ぜんぶ台帳に入れる」。件は名前で探し、なければ新しく作る。入れた印（`applied_inbox`）を台帳に残し、ファイルは片づける（同じお届けは二度入らない）
+- **📬 家族からのお届け**（v0.5.0 では「葵からのお届け」）: 家族が置き場の `inbox/` に入れた「決めたこと」を、中身（全文）・入れる先の件を見てから「✅ これを台帳に入れる」／「✅ ぜんぶ台帳に入れる」。件は名前で探し、なければ新しく作る。入れた印（`applied_inbox`）を台帳に残し、ファイルは片づける（同じお届けは二度入らない）
 - 合鍵はこの端末の localStorage にだけ（伏せ字・ログやURLやGitHubには書かない）。写真は送らない（写真は端末だけ）。公開リポジトリには保存しない
 
 ## 使い方（v0.4.1・台帳型）
@@ -35,7 +44,7 @@ COCOMI WORKS シリーズ。3Dプリンター（Bambu Lab P2S）で作りたい�
 取り込み文の形: JSON `{"cocomi3d_import":1, decisions, dims, prints, parts, joints, look, next, open, brief, status, noJoints}`（```json で囲んでもOK）か、1行ずつ `決めた: 〜` `助言: 〜` `補正: 〜` `結果: 〜` `質問: 〜` `メモ: 〜` `次: アキヤ: 〜` `未定: 〜`（頭に `[澪]` で「だれ」、`理由: 〜` も可）。固定した号は変えない／写真に矢印がない寸法番号は足さない／「変えちゃダメ」の寸法を変える内容は注意＋もう一度確認。
 
 ## データ
-- 保存はこの端末の IndexedDB（お試し: `Cocomi3DNoteDB_stg`）。v0.5.0 から、つなぐと GitHub の非公開の置き場とも合わせる（端末の方はオフラインの控え）
+- 保存はこの端末の IndexedDB（お試し: `Cocomi3DNoteDB_stg`）。v0.5.1 から、つなぐと GitHub の非公開の置き場とも合わせる（端末の方はオフラインの控え）
 - 置き場の形（`js/ghsync.js`）:
   - `notes/data.json` … `{ format: "cocomi3d-notes-data", schema_version: 1, updated_at, notes: [ノート（schema 4）], deleted: [{id, at}], applied_inbox: [{id, at, note_id}], conflict_copies: [{note_id, at, reason, note}] }`
   - `inbox/YYYYMMDD-HHMM-<slug>.json` … `{ cocomi3d_inbox: 1, id, created_at, from, title, memo, project: { name, create_if_missing }, import: { 取り込み文と同じ形 } }`
@@ -48,7 +57,7 @@ COCOMI WORKS シリーズ。3Dプリンター（Bambu Lab P2S）で作りたい�
 ## 作り
 - 静的PWA（GitHub Pages）。外部CDNなし。JSZip 3.10.2 は `vendor/` に同梱（MIT/GPLv3 デュアル、`vendor/JSZIP-LICENSE.md`）
 - オープニングは COCOMI CORE（現調図・部品計算・業務Proと同じ）。`?noopening=1` で飛ばせます（テスト用）
-- サービスワーカーの範囲は `/cocomi-3d-note-staging/` だけ。キャッシュ名は `c3dnote-stg-v0.5.0-stg`（消すのは `c3dnote-stg-` で始まる古い自分のキャッシュだけ。他アプリのキャッシュには触らない。GitHub への通信と Authorization つきの通信は控えない）
+- サービスワーカーの範囲は `/cocomi-3d-note-staging/` だけ。キャッシュ名は `c3dnote-stg-v0.5.1-stg`（消すのは `c3dnote-stg-` で始まる古い自分のキャッシュだけ。他アプリのキャッシュには触らない。GitHub への通信と Authorization つきの通信は控えない）
 - 通信先は同じサイトと `https://api.github.com` だけ（CSP の connect-src）
 - 計算は `js/calc.js`（画面なし・単体テスト付き）、画面は `js/calcview.js`、出典の一覧は `js/sources.js`（調査 `cocomi-3d-note-knowledge` の S01〜）
 - 仕様書（spec.md / spec.json）は schema 4（台帳: `status` / `essentials` / `parts` / `joints` / `look` / `next` / `open` / `decisions` を追加。答えていない古い質問は出さない）。schema 3 の説明（合格条件 `brief`・寸法の `source`/`flex`・`checks`・`trials`・`comparison`・`designer_checklist`・`unanswered` を追加。2までの項目はそのまま。`dimensions[].priority` は must/ai に加えて pending（まだ測ってない・未回答）が入ることがある）。schema 2 の説明: 1の項目はそのまま、`calculations` / `materials_reference` / `references` / 注意の `basis`（出典あり・推測・経験則）などを足しただけ
@@ -65,7 +74,7 @@ NODE_PATH=<node_modules> BASE=... node tests/e2e/touch-e2e.js
 NODE_PATH=<node_modules> BASE=... node tests/e2e/upgrade-e2e.js   # 古い形（schema 1）のノート・バックアップが開く／読める
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v3-e2e.js [スクショ先]   # v0.3.0: 合格条件〜試作記録〜号ごとのZIP・古い形(schema 2)の移行
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v41-e2e.js [スクショ先]   # v0.4.1: はじめの画面・音・スキップ
-NODE_PATH=<node_modules> BASE=... node tests/e2e/v5-e2e.js [スクショ先]    # v0.5.0: GitHub同期（にせのGitHub）: つなぐ・合わせる・お届け・ぶつかり・合鍵を消す
+NODE_PATH=<node_modules> BASE=... node tests/e2e/v5-e2e.js [スクショ先]    # v0.5.1: GitHub同期（にせのGitHub）: つなぐ・合わせる・お届け・ぶつかり・合鍵を消す
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v4-e2e.js [スクショ先]   # v0.4.0: 台帳（いちらん〜取り込み文〜せってい）とスマホ幅のスクショ
 NODE_PATH=<node_modules> BASE=... node tests/e2e/shots-e2e.js <出力先>   # スマホ幅390・PC幅1280のスクショと横あふれ確認
 ```

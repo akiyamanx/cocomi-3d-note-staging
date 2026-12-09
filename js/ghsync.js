@@ -1,11 +1,11 @@
-// COCOMI3D設計ノート - GitHub の非公開リポジトリに台帳を置く（v0.5.0）。画面に依存しない部分だけ（ブラウザと Node の両方）。
+// COCOMI3D設計ノート - GitHub の非公開リポジトリに台帳を置く（v0.5.1）。画面に依存しない部分だけ（ブラウザと Node の両方）。
 // 置き場の形: notes/data.json（台帳ぜんぶ）・inbox/*.json（葵からのお届け）。読み書きは GitHub Contents API。
 // 合鍵（トークン）はここでは保存しない・表示しない・ログに出さない。fetch の Authorization ヘッダーにだけ使う。
 'use strict';
 (function (root, factory) {
-  var m = factory();
+  var m = factory(root.C3DLedger || (typeof require === 'function' ? require('./ledger.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = m; else root.C3DSync = m;
-})(typeof window !== 'undefined' ? window : this, function () {
+})(typeof window !== 'undefined' ? window : this, function (L) {
   var FORMAT = 'cocomi3d-notes-data';
   var DATA_SCHEMA = 1;
   var DATA_PATH = 'notes/data.json';
@@ -14,6 +14,15 @@
   var API = 'https://api.github.com';
   var MAX_CONFLICT_COPIES = 30;
   var INBOX_MAX = 100000;
+  function senderOf(v) {
+    if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return 'aoi';
+    if (typeof v !== 'string') return 'unknown';
+    return L && L.senderKey ? L.senderKey(v.slice(0, 30)) : 'unknown';
+  }
+  // 画面に出す前に、制御文字（改行以外）を消す
+  function cleanText(t, max) {
+    return String(t == null ? '' : t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, max);
+  }
 
   // ---------- 文字 ⇔ base64（UTF-8） ----------
   function utf8ToB64(str) {
@@ -161,7 +170,7 @@
     var imp = JSON.parse(JSON.stringify(o.import));
     if (imp.cocomi3d_import == null) imp.cocomi3d_import = 1;
     if (!imp.note) imp.note = name;
-    r.item = { id: o.id, title: s(o.title, 120) || name, from: s(o.from, 30) || '葵', created_at: isoOr(o.created_at, ''), memo: s(o.memo, 600),
+    r.item = { id: o.id, title: cleanText(s(o.title, 120), 120) || cleanText(name, 120), from: senderOf(o.from), created_at: isoOr(o.created_at, ''), memo: cleanText(s(o.memo, 600), 600),
       project: { name: name, create_if_missing: p.create_if_missing !== false }, import: imp };
     r.ok = true;
     return r;
@@ -176,7 +185,11 @@
     var j = new Date((d ? new Date(d) : new Date()).getTime() + 9 * 3600 * 1000).toISOString();
     return j.slice(0, 10).replace(/-/g, '') + '-' + j.slice(11, 16).replace(':', '');
   }
-  function inboxFileName(d, slug) { return INBOX_DIR + '/' + jstStamp(d) + '-' + String(slug || 'item').replace(/[^a-z0-9-]/gi, '').slice(0, 40).toLowerCase() + '.json'; }
+  // v0.5.1: inbox/YYYYMMDD-HHMM-<送り主>-<slug>.json（送り主を入れると同じ時刻でもぶつかりにくい）
+  function inboxFileName(d, slug, sender) {
+    var who = sender ? senderOf(sender) + '-' : '';
+    return INBOX_DIR + '/' + jstStamp(d) + '-' + who + String(slug || 'item').replace(/[^a-z0-9-]/gi, '').slice(0, 40).toLowerCase() + '.json';
+  }
 
   // ---------- GitHub Contents API ----------
   function SyncError(msg, code) { var e = new Error(msg); e.code = code || 'error'; return e; }

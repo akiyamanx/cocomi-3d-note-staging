@@ -685,7 +685,7 @@
     on('btnMigBackup', 'click', downloadMigBackup);
     setupInstall();
     makeMigBackup();
-    // GitHub 同期（v0.5.0）: 置き場から台帳が入れかわったら、今の画面を読み直す
+    // GitHub 同期（v0.5.1）: 置き場から台帳が入れかわったら、今の画面を読み直す
     if (window.C3DSyncView) window.C3DSyncView.init({ onDataChanged: function () {
       var h = location.hash || '';
       if (!h) renderHome();

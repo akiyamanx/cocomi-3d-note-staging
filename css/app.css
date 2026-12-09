@@ -380,7 +380,7 @@ details.help summary{cursor:pointer;font-weight:700;color:var(--teal-d);min-heig
 .chk.plain li{display:block}
 .log-add{margin:8px 0}
 .log-add>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;color:var(--teal-d)}
-/* v0.5.0 GitHub 同期・葵からのお届け */
+/* v0.5.1 GitHub 同期・葵からのお届け */
 .ghsetup{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
 .ghsetup summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
 .ghsetup input[type=text],.ghsetup input[type=password]{width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
@@ -396,3 +396,15 @@ details.help summary{cursor:pointer;font-weight:700;color:var(--teal-d);min-heig
 .inbox-changes{padding-left:18px;margin:6px 0;font-size:14px}
 .inbox-changes li{margin:3px 0;overflow-wrap:anywhere}
 .inbox-full summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
+
+/* v0.5.1: お届けの送り主 */
+.inbox-sender{margin:.2em 0}
+.via-badge{margin:.15em 0}
+.sender-badge{display:inline-block;padding:.1em .6em;border-radius:999px;font-weight:700;font-size:.92em;background:#eef2f5;color:#223}
+.sender-badge.s-koko{background:#fde6ef;color:#9b2c5a}
+.sender-badge.s-mio{background:#e6e3fb;color:#4a3aa8}
+.sender-badge.s-kuro{background:#ece4fb;color:#5b34a6}
+.sender-badge.s-aoi{background:#e1f3fb;color:#1c6a8a}
+.sender-badge.s-kimi{background:#fff4cf;color:#8a6400}
+.sender-badge.s-unknown{background:#eceff1;color:#556}
+.a-kuro{background:#6b3fb5}.a-kimi{background:#c9a227}

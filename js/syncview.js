@@ -1,4 +1,4 @@
-// COCOMI3D設計ノート - GitHub 同期の画面（せっていの「GitHubに保存」と「葵からのお届け」）v0.5.0
+// COCOMI3D設計ノート - GitHub 同期の画面（せっていの「GitHubに保存」と「葵からのお届け」）v0.5.1
 // 合鍵（トークン）はこの端末の localStorage にだけ置く。画面では伏せ字、ログ・URL・コミットには出さない。
 // 端末の IndexedDB は今までどおり「手元の控え（オフラインでも使える）」。置き場とは id ごとに合わせる。
 'use strict';
@@ -227,6 +227,17 @@
     }
     return { target: target, note: note, res: res, create: !target };
   }
+  // お届けで足されたいきさつに「だれから」の印（via）を付ける。最後の「取り込んだ」記録はお届けの名前にする
+  function markFromInbox(note, item, before) {
+    var had = {}; (before || []).forEach(function (id) { had[id] = true; });
+    var added = (note.decisions || []).filter(function (d) { return !had[d.id]; });
+    added.forEach(function (d) { d.via = { inbox_id: item.id, from: item.from }; });
+    var last = added[added.length - 1];
+    if (last && /取り込み文を取り込んだ/.test(last.text)) {
+      var m = /（([^（）]*)）$/.exec(last.text);
+      last.text = L.senderLabel(item.from) + 'のお届け「' + item.title + '」を台帳に入れた' + (m ? '（' + m[1] + '）' : '');
+    }
+  }
   function applyItem(item) {
     return pull(true).then(function () {
       if (appliedIds()[item.id]) return { skipped: true };
@@ -234,7 +245,10 @@
         var pv = previewItem(item, notes);
         if (!pv.res.ok) throw new Error('「' + item.title + '」は入れられませんでした: ' + pv.res.error);
         if (pv.create && !item.project.create_if_missing) throw new Error('「' + item.project.name + '」の件が見つかりません');
+        pv.res.plan.sender = item.from;
+        var before = (pv.note.decisions || []).map(function (d) { return d.id; });
         L.applyImport(pv.note, pv.res.plan);
+        markFromInbox(pv.note, item, before);
         pv.note.updatedAt = new Date().toISOString();
         return DB.putNote(pv.note).then(function () {
           var a = jGet(K.applied, []) || []; a.push({ id: item.id, at: new Date().toISOString(), note_id: pv.note.id }); jSet(K.applied, a);
@@ -286,12 +300,14 @@
   function renderHomeInbox(n) {
     var w = $('homeInbox'); if (!w) return;
     w.hidden = !connected();
-    $('homeInboxBtn').textContent = '📬 葵からのお届けを見る' + (n ? '（' + n + '件）' : '');
+    $('homeInboxBtn').textContent = '📬 家族からのお届けを見る' + (n ? '（' + n + '件）' : '');
   }
   function itemCard(item, notes) {
     var li = el('li', 'card inbox-item');
     li.appendChild(el('h3', 'card-title', '📦 ' + item.title));
-    li.appendChild(el('p', 'hint', 'from ' + item.from + (item.created_at ? '・' + jstTime(item.created_at) + '（日本時間）' : '')));
+    var sb = el('p', 'inbox-sender'); sb.appendChild(el('span', 'sender-badge s-' + item.from, L.senderLabel(item.from)));
+    if (item.created_at) sb.appendChild(el('span', 'hint', ' ・' + jstTime(item.created_at) + '（日本時間）'));
+    li.appendChild(sb);
     if (item.memo) li.appendChild(el('p', null, item.memo));
     var pv = previewItem(item, notes);
     li.appendChild(el('p', 'inbox-target', pv.create ? '入れる先: 「' + item.project.name + '」（この台帳にないので、新しく作ります）' : '入れる先: 「' + pv.target.name + '」（今ある件に足します）'));

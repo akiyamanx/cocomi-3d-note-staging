@@ -1,4 +1,4 @@
-// e2e v0.5.0: GitHub 同期（にせの GitHub で）。スマホ役と Surface 役の2つの端末で、つなぐ → 合わせる → お届けを入れる → ぶつかったら読み直す → 合鍵を消す。
+// e2e v0.5.1: GitHub 同期（にせの GitHub で）。スマホ役と Surface 役の2つの端末で、つなぐ → 合わせる → お届けを入れる → ぶつかったら読み直す → 合鍵を消す。
 // 本物の GitHub・本物の合鍵は使わない。api.github.com への通信はテストの中で答える。
 // 使い方: NODE_PATH=... BASE=http://127.0.0.1:18931/cocomi-3d-note-staging/ node tests/e2e/v5-e2e.js [shotsDir]
 'use strict';
@@ -78,7 +78,6 @@ async function device(browser, name) {
 async function newNote(page, name) {
   await page.click('#navList'); await page.waitForSelector('#newNoteName');
   await page.type('#newNoteName', name);
-  const typed = await page.$eval('#newNoteName', (e) => e.value); if (typed !== name) console.log('DEBUG typed', JSON.stringify(typed), await page.evaluate(() => location.hash));
   await page.click('#btnNewNote');
   await page.waitForSelector('#screenNote:not([hidden])'); await sleep(300);
   await page.click('#navList'); await sleep(300);
@@ -116,7 +115,7 @@ async function noOverflow(page, label) {
   ok(/つないでいません/.test(await status(phone.page)), 'スマホ: はじめは「GitHubにはつないでいません」');
   ok(await phone.page.$eval('#btnGhPush', (e) => e.disabled) && await phone.page.$eval('#btnGhPull', (e) => e.disabled), 'つなぐ前は「GitHubに保存」「GitHubから読み込む」は押せない');
   const labels = await phone.page.$$eval('#syncCard button', (l) => l.map((b) => b.textContent.trim()));
-  ok(labels.some((t) => t.includes('GitHubに保存')) && labels.some((t) => t.includes('GitHubから読み込む')) && labels.some((t) => t.includes('葵からのお届けを見る')) && labels.some((t) => t.includes('合鍵を消す')), 'ボタンの名前がはっきり分かれている: ' + labels.join(' / '));
+  ok(labels.some((t) => t.includes('GitHubに保存')) && labels.some((t) => t.includes('GitHubから読み込む')) && labels.some((t) => t.includes('家族からのお届けを見る')) && labels.some((t) => t.includes('合鍵を消す')), 'ボタンの名前がはっきり分かれている: ' + labels.join(' / '));
   ok((await phone.page.$eval('#ghRepo', (e) => e.value)) === REPO, '置き場の名前は最初から入っている');
   ok((await phone.page.$eval('#ghToken', (e) => e.type)) === 'password', '合鍵の欄は伏せ字');
 
@@ -156,7 +155,7 @@ async function noOverflow(page, label) {
   // 5) 葵からのお届け（スマホ）: いちらんにボタン → 中身を見る → 入れる
   await phone.page.click('#navList'); await sleep(600);
   const hb = await phone.page.$eval('#homeInboxBtn', (e) => e.textContent);
-  ok(!(await phone.page.$eval('#homeInbox', (e) => e.hidden)) && /葵からのお届けを見る/.test(hb), 'いちらんに「葵からのお届けを見る」: ' + hb);
+  ok(!(await phone.page.$eval('#homeInbox', (e) => e.hidden)) && /家族からのお届けを見る/.test(hb), 'いちらんに「家族からのお届けを見る」: ' + hb);
   await phone.page.click('#homeInboxBtn');
   await phone.page.waitForSelector('#inboxList .inbox-item', { timeout: 8000 });
   const card = await phone.page.$eval('#inboxList .inbox-item', (e) => e.textContent);
@@ -206,9 +205,48 @@ async function noOverflow(page, label) {
   const st7 = await waitStatus(phone.page, /読み直して合わせました|保存しました/);
   ok(/読み直して合わせました/.test(st7), 'ぶつかったら読み直して保存: ' + st7);
   const names7 = data().notes.map((n) => n.name);
-  if (!(names7.includes('スマホで足した件') && names7.includes('よその端末で足した件'))) console.log('DEBUG names7', JSON.stringify(names7), st7);
   ok(names7.includes('スマホで足した件') && names7.includes('よその端末で足した件'), '置き場に両方の件が残った（黙って上書きしない）');
   ok(gh.log.filter((x) => x.method === 'PUT' && /data\.json/.test(x.url)).some((x) => JSON.parse(x.body).sha), '保存は sha つき（前の版を確かめて書く）');
+
+
+  // 7b) v0.5.1 家族からのお届け: 送り主・HTMLっぽい文字・ここちゃんに渡す用
+  const FXK = fs.readFileSync(path.join(__dirname, '../fixtures/inbox-kuro.json'), 'utf8');
+  const FXM = fs.readFileSync(path.join(__dirname, '../fixtures/inbox-kimi.json'), 'utf8');
+  const FXU = fs.readFileSync(path.join(__dirname, '../fixtures/inbox-unknown.json'), 'utf8');
+  putFile('inbox/20261209-2130-kuro-cap.json', FXK);
+  putFile('inbox/20261209-2131-kimi-test.json', FXM);
+  putFile('inbox/20261209-2132-x-q.json', FXU);
+  await phone.page.goto(BASE + '?noopening=1#inbox', { waitUntil: 'networkidle0' }); await sleep(1500);
+  const cards = await phone.page.$$eval('#inboxList .inbox-item', (l) => l.map((c) => ({ sender: (c.querySelector('.sender-badge') || {}).textContent || '', title: (c.querySelector('h3') || {}).textContent || '', imgs: c.querySelectorAll('img,script,b').length })));
+  const senders = cards.map((c) => c.sender);
+  ok(cards.length === 3 && senders.includes('🔮クロちゃんから') && senders.includes('🌟きみちゃんから') && senders.includes('❓不明から'), 'お届けのいちらんに送り主（名前と絵文字）: ' + senders.join(' / '));
+  ok(cards.every((c) => c.imgs === 0) && cards.some((c) => /<b>だれから？<\/b>/.test(c.title)), 'HTMLっぽい文字は、そのまま文字として出る（動かない）');
+  await shot(phone.page, 'v51-01-family-inbox');
+  const kuroIdx = cards.findIndex((c) => c.sender === '🔮クロちゃんから');
+  const btns = await phone.page.$$('#inboxList .inbox-item .btn.primary');
+  await btns[kuroIdx].click(); await sleep(3000);
+  const diceN = data().notes.filter((n) => n.name === 'サイコロ')[0];
+  const viaD = diceN.decisions.filter((d) => d.via && d.via.from === 'kuro');
+  ok(viaD.length >= 2 && viaD.some((d) => /🔮クロちゃんからのお届け「サイコロ：倍率の上限についての助言」を台帳に入れた/.test(d.text)), '入れたお届けの記録に「🔮クロちゃんから」: ' + viaD.map((d) => d.text).join(' | '));
+  await phone.page.goto(BASE + '?noopening=1#note/' + encodeURIComponent(diceN.id) + '/log', { waitUntil: 'networkidle0' }); await sleep(1200);
+  const logBadges = await phone.page.$$eval('#logList .sender-badge', (l) => l.map((e) => e.textContent));
+  ok(logBadges.some((t) => /🔮クロちゃんからのお届け/.test(t)), '台帳のいきさつに「📬 🔮クロちゃんからのお届け」: ' + logBadges.join(' / '));
+  await shot(phone.page, 'v51-02-log-sender');
+
+  // ここちゃんに渡す用で書き出す ＋ ここちゃんの返事を貼る
+  await phone.page.goto(BASE + '?noopening=1#note/' + encodeURIComponent(diceN.id) + '/aoi', { waitUntil: 'networkidle0' }); await sleep(1200);
+  await phone.page.click('#kokoExport'); await sleep(600);
+  const kokoText = await phone.page.$eval('#aoiSummary', (e) => e.textContent);
+  ok(/^# ここちゃんへ：台帳のまとめ「サイコロ」/.test(kokoText) && /送り主: ここ/.test(kokoText) && /使える言葉: 決めた \/ 助言/.test(kokoText), '「ここちゃんに渡す用で書き出す」: ここちゃん向けの見出しと、返事の形が入る');
+  await shot(phone.page, 'v51-03-koko-export');
+  await phone.page.type('#aoiIn', 'ここちゃんの返事だよ🌸\n送り主: ここ\n助言: 文字は5.7mmで読みやすいと思う\n質問: 試し刷りはいつする？');
+  await phone.page.click('#aoiParse'); await sleep(500);
+  const pvT = await phone.page.$eval('#aoiPreview', (e) => e.textContent);
+  ok(/ここちゃん【助言】/.test(pvT) && /ここちゃん【質問】/.test(pvT), 'ここちゃんの返事（送り主: ここ）を読み取れる: ' + pvT.slice(0, 120));
+  await phone.page.click('#aoiApply'); await sleep(800);
+  const diceN2 = await phone.page.evaluate(async (id) => (await new Promise((res) => { const q = indexedDB.open(window.C3DProfile ? window.C3DProfile.dbName : 'Cocomi3DNoteDB_stg'); q.onsuccess = () => { const db = q.result; const tx = db.transaction('notes', 'readonly'); const g = tx.objectStore('notes').get(id); g.onsuccess = () => res(g.result); }; })), diceN.id).catch(() => null);
+  if (diceN2) ok(diceN2.decisions.some((d) => /🌸ここちゃんからの取り込み文を取り込んだ/.test(d.text)), '取り込んだ記録に「🌸ここちゃんから」');
+  else console.log('skip 端末のDBを直接読めなかった（画面で確認）');
 
   // 8) 合鍵が外に出ていない
   const allText = JSON.stringify(gh.files) + gh.log.map((x) => x.url + x.body).join('');
@@ -226,7 +264,7 @@ async function noOverflow(page, label) {
 
   // 10) サービスワーカー: 自分のキャッシュだけ
   const caches = await phone.page.evaluate(async () => { await navigator.serviceWorker.ready; await new Promise((r) => setTimeout(r, 800)); return caches.keys(); });
-  ok(caches.every((c) => c.indexOf('c3dnote-stg-') === 0) && caches.includes('c3dnote-stg-v0.5.0-stg'), 'キャッシュは c3dnote-stg-v0.5.0-stg（自分のだけ）: ' + caches.join(','));
+  ok(caches.every((c) => c.indexOf('c3dnote-stg-') === 0) && caches.includes('c3dnote-stg-v0.5.1-stg'), 'キャッシュは c3dnote-stg-v0.5.1-stg（自分のだけ）: ' + caches.join(','));
 
   const errs = phone.errors.concat(pc.errors);
   ok(errs.length === 0, 'ページのエラーなし' + (errs.length ? ': ' + errs.join(' | ') : ''));
