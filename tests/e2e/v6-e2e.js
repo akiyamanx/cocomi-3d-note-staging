@@ -62,7 +62,7 @@ async function run(browser, label, vp) {
   page.on('dialog', (d) => d.accept());
   await page.setViewport(vp);
   await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
-  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.6.0-stg'), '画面の版が v0.6.0-stg');
+  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.6.1-stg'), '画面の版が v0.6.1-stg');
 
   // 1) ふつうの件: 新しい欄は閉じていて、ふだんの画面は今まで通り
   await page.type('#newNoteName', 'たぬきの置物（例）');
@@ -180,6 +180,131 @@ async function run(browser, label, vp) {
   await sleep(250);
   n = await cur(page);
   ok(n.photos[0].dims.length === 1 && n.photos[0].marks.length === 3, '寸法も印も、両方そろって残る');
+
+  // ---- v0.6.1: もっと拡大・小さいピン・座標 ----
+  await page.click('#edModePin'); await sleep(100);
+  await page.evaluate(() => window.C3DEditor.selectMarkById(null)); await sleep(150);   // 設定の欄を閉じて、ズームのボタンを出す
+  const z = () => page.evaluate(() => { const s = window.C3DEditor.state(); return { scale: s.view.scale, fit: s.fit, max: window.C3DEditor.maxScale(), ox: s.view.ox, oy: s.view.oy }; });
+  await page.click('#edFit'); await sleep(100);
+  let taps = 0, prev = (await z()).scale;
+  for (; taps < 20; taps++) { await page.click('#edZoomIn'); await sleep(40); const c = (await z()).scale; if (c <= prev + 1e-9) break; prev = c; }
+  let zz = await z();
+  ok(zz.scale / zz.fit >= 16 - 1e-6, '＋で全体表示の16倍以上まで拡大できる（' + (zz.scale / zz.fit).toFixed(1) + '倍）');
+  ok(zz.scale >= 24 - 1e-6 || zz.scale / zz.fit >= 16 - 1e-6, '写真の1画素を画面の24画素まで、またはそれ以上');
+  ok(taps <= 8, '少ない回数（' + taps + '回）で最大まで行ける');
+  const before1 = zz.scale;
+  await page.click('#edZoomOut'); await sleep(60);
+  ok(Math.abs((await z()).scale - before1 / 2) < 1e-6, '－は1回で半分');
+  await page.click('#edFit'); await sleep(100);
+  zz = await z();
+  ok(Math.abs(zz.scale - zz.fit) < 1e-6, '「全体を表示」で元どおり');
+  // 二本指のつまみ広げ（タッチ）
+  const cdp = await page.createCDPSession();
+  const box = await page.$eval('#edCanvas', (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  const fitScale = (await z()).scale;
+  for (let k = 0; k < 4; k++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx - 20, y: cy }, { x: cx + 20, y: cy }] });
+    for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx - 20 - i * 12, y: cy }, { x: cx + 20 + i * 12, y: cy }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(60);
+  }
+  zz = await z();
+  ok(zz.scale / fitScale > 12, '二本指のつまみ広げでも、今までの上限（12倍）をこえて拡大できる（' + (zz.scale / fitScale).toFixed(1) + '倍）');
+  ok(zz.scale <= zz.max + 1e-6, '上限はこえない');
+  await page.evaluate(() => window.C3DEditor.fitView()); await sleep(100);
+
+  // 小さいピン: 中心のまわりの色づいた画素が少ない（太い丸ではない）
+  let mm = (await cur(page)).photos[0].marks;
+  const pin = mm[0];
+  await page.evaluate(() => { window.C3DEditor.selectMarkById(null); });
+  const orange = 'r>220&&g>80&&g<160&&b<80';
+  async function bandAway(ix, iy, r0, r1) {   // ふだ（右上）をさけて、左と下の側だけ数える
+    return page.evaluate((ix, iy, r0, r1, pred) => {
+      const s = window.C3DEditor.state(); const c = s.canvas; const ctx = c.getContext('2d');
+      const sx = (ix * s.view.scale + s.view.ox) * s.dpr, sy = (iy * s.view.scale + s.view.oy) * s.dpr;
+      const R = Math.ceil(r1 * s.dpr) + 2; const img = ctx.getImageData(Math.round(sx - R), Math.round(sy - R), R * 2, R * 2).data;
+      const f = new Function('r', 'g', 'b', 'return ' + pred); let n = 0;
+      for (let y = 0; y < R * 2; y++) for (let x = 0; x < R * 2; x++) {
+        const dx = (x - R + 0.5) / s.dpr, dy = (y - R + 0.5) / s.dpr, d = Math.hypot(dx, dy);
+        if (d < r0 || d > r1 || !(dx < -3 || dy > 3)) continue;
+        const i = (y * R * 2 + x) * 4; if (f(img[i], img[i + 1], img[i + 2])) n++;
+      }
+      return n;
+    }, ix, iy, r0, r1, orange);
+  }
+  async function band(ix, iy, r0, r1) {   // 中心からの距離（画面画素）が r0〜r1 の輪の中の、オレンジの画素の数
+    return page.evaluate((ix, iy, r0, r1, pred) => {
+      const s = window.C3DEditor.state(); const c = s.canvas; const ctx = c.getContext('2d');
+      const sx = (ix * s.view.scale + s.view.ox) * s.dpr, sy = (iy * s.view.scale + s.view.oy) * s.dpr;
+      const R = Math.ceil(r1 * s.dpr) + 2; const img = ctx.getImageData(Math.round(sx - R), Math.round(sy - R), R * 2, R * 2).data;
+      const f = new Function('r', 'g', 'b', 'return ' + pred); let n = 0;
+      for (let y = 0; y < R * 2; y++) for (let x = 0; x < R * 2; x++) {
+        const d = Math.hypot(x - R + 0.5, y - R + 0.5) / s.dpr; if (d < r0 || d > r1) continue;
+        const i = (y * R * 2 + x) * 4; if (f(img[i], img[i + 1], img[i + 2])) n++;
+      }
+      return n;
+    }, ix, iy, r0, r1, orange);
+  }
+  const far = await bandAway(pin.x, pin.y, 17, 26);
+
+  ok(far === 0, 'ピンの中心から17〜26画面画素はなれた所に、印の色がない（小さい）: ' + far);
+  const arms = await band(pin.x, pin.y, 4.5, 13);
+  const ringOld = await band(pin.x, pin.y, 7, 10);
+  ok(arms > 0, '細い十字の線はある: ' + arms);
+  await shot(page, label + '-05-small-pin');
+
+  // つかむ範囲は広い: 中心から 24画面画素はなれた所を押しても、そのピンが選ばれる（新しいピンは増えない）
+  const sp = await scr(page, pin.x, pin.y);
+  const cnt = (await cur(page)).photos[0].marks.length;
+  await page.mouse.click(sp.x + 24, sp.y); await sleep(150);
+  ok((await cur(page)).photos[0].marks.length === cnt && !(await page.$eval('#markPanel', (e) => e.hidden)) && (await page.$eval('#mkLabel', (e) => e.value)) === pin.label, '中心から24pxはなれた所を押しても、ピンをつかめる');
+  // 座標の表示（ピン）
+  const coord = () => page.$eval('#mkCoord', (e) => e.textContent);
+  let ct = await coord();
+  ok(/^座標: x \d+(\.\d)?, y \d+(\.\d)?（横 \d+%・縦 \d+%）$/.test(ct), 'ピンの座標が出る: ' + ct);
+  const b4 = (await cur(page)).photos[0].marks[0];
+  await drag(page, b4.x, b4.y, b4.x + 50, b4.y + 30);
+  const a4 = (await cur(page)).photos[0].marks[0];
+  ct = await coord();
+  ok(ct.includes('x ' + Math.round(a4.x * 10) / 10 + ',') && ct.includes('y ' + Math.round(a4.y * 10) / 10), '動かすと座標もすぐ変わる: ' + ct);
+  ok(await page.$eval('#edCanvas', (e) => true) && !(await page.evaluate(() => /座標/.test(document.getElementById('edHint').textContent))), '写真の上には座標を出さない');
+  await page.click('#mkDone'); await sleep(80);
+  // まる・しかく
+  mm = (await cur(page)).photos[0].marks;
+  for (const [idx, re, what] of [[1, /^座標: 中心 x .+, y .+（横 \d+%・縦 \d+%）・半径 r \d/, 'まる'], [2, /^座標: 左上 x .+, y .+（横 \d+%・縦 \d+%）・幅 w .+ × 高さ h .+/, 'しかく']]) {
+    const q = await scr(page, mm[idx].shape === 'rect' ? mm[idx].x + mm[idx].w / 2 : mm[idx].x, mm[idx].shape === 'rect' ? mm[idx].y + mm[idx].h / 2 : mm[idx].y);
+    await page.mouse.click(q.x, q.y); await sleep(150);
+    ct = await coord();
+    ok(re.test(ct), what + 'の座標が出る: ' + ct);
+    if (idx === 2) {
+      const w0 = (await cur(page)).photos[0].marks[2].w;
+      const sl = await page.$('#mkSizeW'); await sl.evaluate((e) => e.scrollIntoView({ block: 'center' })); await sleep(100); const sb = await sl.boundingBox();
+      await page.mouse.click(sb.x + sb.width * 0.12, sb.y + sb.height / 2); await sleep(120);   // スライダーを指で動かすのと同じ
+      const w1 = (await cur(page)).photos[0].marks[2].w;
+      ok(w1 < w0 && (await coord()).includes('幅 w ' + Math.round(w1 * 10) / 10), '大きさを変えると座標の欄も変わる: ' + (await coord()));
+      await shot(page, label + '-06-coord');
+    }
+    await page.click('#mkDone'); await sleep(80);
+  }
+  // 書き出した _arrows.png にも小さいピン
+  const exp = await page.evaluate(async () => {
+    const n = window.C3DApp.current(); const p = n.photos[0];
+    const blob = await window.C3DDB.getPhoto(p.id); const bmp = await createImageBitmap(blob);
+    const out = await window.C3DDraw.renderAnnotated(bmp, p);
+    const b2 = await createImageBitmap(out); const c = document.createElement('canvas'); c.width = b2.width; c.height = b2.height;
+    const g = c.getContext('2d'); g.drawImage(b2, 0, 0);
+    const m = p.marks[0]; const R = 40; const d = g.getImageData(Math.round(m.x - R), Math.round(m.y - R), R * 2, R * 2).data;
+    let near = 0, ring = 0;
+    for (let y = 0; y < R * 2; y++) for (let x = 0; x < R * 2; x++) {
+      const dd = Math.hypot(x - R + 0.5, y - R + 0.5); const i = (y * R * 2 + x) * 4;
+      const orange = d[i] > 220 && d[i + 1] > 80 && d[i + 1] < 160 && d[i + 2] < 80;
+      if (!orange) continue; if (dd <= 6) near++; else if (dd >= 10 && dd <= 38 && ((x - R) < -6 || (y - R) > 6)) ring++;
+    }
+    return { near, ring, type: out.type };
+  });
+  ok(exp.type === 'image/png' && exp.near > 0 && exp.ring === 0, '書き出した矢印入り写真にも、小さいピンが描かれる（近く ' + exp.near + '・遠く ' + exp.ring + '）');
+
   await page.click('#edBack'); await sleep(300);
   ok(await page.$eval('#screenEditor', (e) => e.hidden), '編集画面を閉じる');
   ok((await page.$eval(first + ' .art-badge', (e) => e.textContent)).includes('ピン・枠 3'), '札に「ピン・枠 3」と出る');

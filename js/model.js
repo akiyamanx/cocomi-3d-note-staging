@@ -408,6 +408,17 @@
     return !photo.marks || photo.marks.length !== n;
   }
   // 見た目の「つくり方」「質感」。欄がなければキーを作らない
+  // 選んでいる印の座標の文（v0.6.1）。写真の画素。点とまるは中心、しかくは左上。割合は左上からの %
+  function markCoordText(m, photo) {
+    if (!m) return '';
+    var W = (photo && photo.width) || 0, H = (photo && photo.height) || 0;
+    function n(v) { var r = Math.round((Number(v) || 0) * 10) / 10; return String(r); }
+    function pc(v, t) { return t > 0 ? String(Math.round(v / t * 100)) : '—'; }
+    var pct = '（横 ' + pc(m.x, W) + '%・縦 ' + pc(m.y, H) + '%）';
+    if (m.shape === 'circle') return '座標: 中心 x ' + n(m.x) + ', y ' + n(m.y) + pct + '・半径 r ' + n(m.r);
+    if (m.shape === 'rect') return '座標: 左上 x ' + n(m.x) + ', y ' + n(m.y) + pct + '・幅 w ' + n(m.w) + ' × 高さ h ' + n(m.h);
+    return '座標: x ' + n(m.x) + ', y ' + n(m.y) + pct;
+  }
   function lookArt(look) {
     var o = {};
     if (!look || typeof look !== 'object') return o;
@@ -519,7 +530,7 @@
     allDims: allDims, findDimByNo: findDimByNo, formatMm: formatMm, parseMm: parseMm,
     PHOTO_VIEWS: PHOTO_VIEWS, BORROWS: BORROWS, BUILD_MODES: BUILD_MODES, SURFACES: SURFACES, MARK_SHAPES: MARK_SHAPES, MARK_PRIORITIES: MARK_PRIORITIES, MARK_COLORS: MARK_COLORS,
     MAX_MARKS: MAX_MARKS, viewLabel: viewLabel, borrowLabel: borrowLabel, buildModeLabel: buildModeLabel, surfaceLabel: surfaceLabel, markShapeLabel: markShapeLabel, markPriorityLabel: markPriorityLabel, markLetter: markLetter,
-    normalizeMark: normalizeMark, normalizeMarks: normalizeMarks, normalizeBorrow: normalizeBorrow, photoExtras: photoExtras, applyPhotoExtras: applyPhotoExtras, addMark: addMark, removeMark: removeMark, lookArt: lookArt,
+    normalizeMark: normalizeMark, normalizeMarks: normalizeMarks, normalizeBorrow: normalizeBorrow, photoExtras: photoExtras, applyPhotoExtras: applyPhotoExtras, addMark: addMark, removeMark: removeMark, markCoordText: markCoordText, lookArt: lookArt,
     normalizeNote: normalizeNote, migrateNote: migrateNote, setLedgerMigrate: setLedgerMigrate
   };
 });

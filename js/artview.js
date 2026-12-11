@@ -135,6 +135,7 @@
     function touch() { api.touch(); redrawEditor(); }
     var i = (photo.marks || []).indexOf(m);
     pn.appendChild(el('div', 'mk-title', 'いま選んでいる: ' + M.markLetter(i) + '（' + M.markShapeLabel(m.shape) + '）'));
+    var coord = el('div', 'mk-coord', M.markCoordText(m, photo)); coord.id = 'mkCoord'; pn.appendChild(coord);   // v0.6.1: 写真ではなく、この欄に座標を出す
     // 名前・決定・消す
     var r1 = el('div', 'mk-row');
     var lab = el('input'); lab.type = 'text'; lab.id = 'mkLabel'; lab.maxLength = 40; lab.value = m.label || '';
@@ -173,11 +174,11 @@
     function refreshColors() { setPressed(auto, !m.color); Object.keys(cb).forEach(function (k) { setPressed(cb[k], m.color === k); }); }
     pn.appendChild(r3);
     // 大きさ
-    var live = function () {};
+    var live = function () { coord.textContent = M.markCoordText(m, photo); };   // 動かした・大きさを変えたら、すぐ書きかえる
     function slider(id, label, get, set, max) {
       var w = el('label', 'mk-size'); w.appendChild(el('span', null, label));
       var r = el('input'); r.type = 'range'; r.id = id; r.min = '1'; r.max = String(Math.round(max)); r.step = '1'; r.value = String(Math.round(get()));
-      r.addEventListener('input', function () { set(Number(r.value)); touch(); });
+      r.addEventListener('input', function () { set(Number(r.value)); touch(); live(); });
       w.appendChild(r);
       var prev = live; live = function () { prev(); r.value = String(Math.round(get())); };
       return w;

@@ -117,9 +117,13 @@
     S.view.oy = (S.h - p.height * S.fit) / 2;
     draw();
   }
+  // 拡大の上限（v0.6.1）: 「全体を表示」の 16倍 と、写真の1画素を画面の 24画素 にするところ、のうち大きいほう。
+  // スマホだと全体表示の倍率が小さいので、12倍のままだと写真の細かいところがつぶれて見えた。
+  var MAX_ZOOM_FIT = 16, MAX_ZOOM_PX = 24;
+  function maxScale() { return Math.max(S.fit * MAX_ZOOM_FIT, MAX_ZOOM_PX); }
   function zoomAt(f, sx, sy) {
     var v = S.view;
-    var ns = Math.max(S.fit * 0.5, Math.min(S.fit * 12, v.scale * f));
+    var ns = Math.max(S.fit * 0.5, Math.min(maxScale(), v.scale * f));
     f = ns / v.scale;
     v.ox = sx - (sx - v.ox) * f; v.oy = sy - (sy - v.oy) * f; v.scale = ns;
     draw();
@@ -285,7 +289,7 @@
       var pts = Array.from(S.pointers.values());
       var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
       var c = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-      var ns = Math.max(S.fit * 0.5, Math.min(S.fit * 12, a.s0 * d / a.d0));
+      var ns = Math.max(S.fit * 0.5, Math.min(maxScale(), a.s0 * d / a.d0));
       var f = ns / a.s0;
       S.view.scale = ns;
       S.view.ox = c.x - (a.c0.x - a.o0.x) * f;
@@ -447,6 +451,6 @@
 
   function deselect() { if (S) { S.selected = null; draw(); } }
 
-  root.C3DEditor = { open: open, close: close, setMode: setMode, setPinShape: setPinShape, selectMarkById: function (id) { if (S) selectMark(id ? findMark(id) : null); }, zoomBy: zoomBy, fitView: fitView, redraw: function () { draw(); renderList(); }, relayout: relayout,
+  root.C3DEditor = { open: open, close: close, setMode: setMode, setPinShape: setPinShape, selectMarkById: function (id) { if (S) selectMark(id ? findMark(id) : null); }, zoomBy: zoomBy, fitView: fitView, redraw: function () { draw(); renderList(); }, relayout: relayout, maxScale: function () { return S ? maxScale() : null; },
     deselect: deselect, isOpen: function () { return !!S; }, state: function () { return S; } };
 })(window);

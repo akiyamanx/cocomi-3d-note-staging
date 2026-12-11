@@ -656,8 +656,8 @@
     on('edModePan', 'click', function () { ED.setMode('pan'); });
     on('edModePin', 'click', function () { ED.setMode('pin'); });
     ['point', 'circle', 'rect'].forEach(function (k) { on('edShape_' + k, 'click', function () { ED.setPinShape(k); }); });
-    on('edZoomIn', 'click', function () { ED.zoomBy(1.4); });
-    on('edZoomOut', 'click', function () { ED.zoomBy(1 / 1.4); });
+    on('edZoomIn', 'click', function () { ED.zoomBy(2); });   // v0.6.1: 1回で2倍（深いところまで少ない回数で）
+    on('edZoomOut', 'click', function () { ED.zoomBy(1 / 2); });
     on('edFit', 'click', function () { ED.fitView(); });
     on('dimForm', 'submit', saveSheet);
     on('dsFlex', 'change', syncReasonWrap);

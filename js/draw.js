@@ -87,6 +87,34 @@
     if (m.shape === 'rect') return { x: m.x + m.w, y: m.y + m.h };
     return null;
   }
+  // ピン（点）の見た目の大きさ（v0.6.1）: 画面の上では、拡大しても縮小しても同じ大きさ。
+  // 書き出した写真（_arrows.png）では、写真の大きさに合わせて、今までの印の半分くらいの小ささにする。
+  function pointUnit(photo, opts) {
+    if (opts.scaleFix) return baseSize(photo) * opts.scaleFix;   // 画面: 1 ≒ 2.4 画面画素
+    return Math.max(1, Math.max(photo.width, photo.height) / 1100);
+  }
+  function drawPointMark(ctx, photo, m, must, color, opts) {
+    var u = pointUnit(photo, opts);
+    var lw = (must ? 1.1 : 0.9) * u;
+    function cross(gap, len) {
+      ctx.beginPath();
+      ctx.moveTo(m.x - gap - len, m.y); ctx.lineTo(m.x - gap, m.y);
+      ctx.moveTo(m.x + gap, m.y); ctx.lineTo(m.x + gap + len, m.y);
+      ctx.moveTo(m.x, m.y - gap - len); ctx.lineTo(m.x, m.y - gap);
+      ctx.moveTo(m.x, m.y + gap); ctx.lineTo(m.x, m.y + gap + len);
+    }
+    var gap = 1.7 * u, len = 4.2 * u;
+    ctx.setLineDash([]);
+    // 白いふち（どんな色の写真の上でも見えるように）→ 色の細い十字
+    cross(gap, len); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = lw + 1.5 * u; ctx.stroke();
+    cross(gap, len); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(must ? [] : [1.6 * u, 1.1 * u]); ctx.stroke();
+    ctx.setLineDash([]);
+    // まん中の小さな点（中心の写真は見えるように、ほんの少しだけ）
+    ctx.beginPath(); ctx.arc(m.x, m.y, 0.85 * u, 0, Math.PI * 2);
+    if (must) { ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 0.5 * u; ctx.stroke(); }
+    else { ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill(); ctx.strokeStyle = color; ctx.lineWidth = 0.7 * u; ctx.stroke(); }
+    return u;
+  }
   function drawMark(ctx, photo, m, index, opts) {
     opts = opts || {};
     var s = baseSize(photo) * (opts.scaleFix || 1);
@@ -97,44 +125,60 @@
     function path() {
       ctx.beginPath();
       if (m.shape === 'circle') ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-      else if (m.shape === 'rect') ctx.rect(m.x, m.y, m.w, m.h);
-      else ctx.arc(m.x, m.y, s * 3.4, 0, Math.PI * 2);
+      else ctx.rect(m.x, m.y, m.w, m.h);
     }
-    if (m.shape !== 'point' && must) { path(); ctx.fillStyle = hexA(color, 0.2); ctx.fill(); }
-    // 白いふち → 色の線
-    path(); ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = lw + s * 1.6; ctx.stroke();
-    path(); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(must ? [] : [s * 3, s * 2]); ctx.stroke();
-    ctx.setLineDash([]);
-    // 中心
-    if (m.shape === 'point' || m.shape === 'circle') {
-      var cr = m.shape === 'point' ? s * 1.4 : s * 0.9;
-      ctx.beginPath(); ctx.arc(m.x, m.y, cr, 0, Math.PI * 2);
-      if (must) { ctx.fillStyle = color; ctx.fill(); } else { ctx.strokeStyle = color; ctx.lineWidth = s * 0.7; ctx.stroke(); }
-      if (m.shape === 'point') {
-        ctx.beginPath(); ctx.moveTo(m.x - s * 6, m.y); ctx.lineTo(m.x - s * 4, m.y); ctx.moveTo(m.x + s * 4, m.y); ctx.lineTo(m.x + s * 6, m.y);
-        ctx.moveTo(m.x, m.y - s * 6); ctx.lineTo(m.x, m.y - s * 4); ctx.moveTo(m.x, m.y + s * 4); ctx.lineTo(m.x, m.y + s * 6);
-        ctx.strokeStyle = color; ctx.lineWidth = s * 0.8; ctx.stroke();
+    var pu = null;
+    if (m.shape === 'point') {
+      pu = drawPointMark(ctx, photo, m, must, color, opts);
+    } else {
+      if (must) { path(); ctx.fillStyle = hexA(color, 0.2); ctx.fill(); }
+      // 白いふち → 色の線
+      path(); ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = lw + s * 1.6; ctx.stroke();
+      path(); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(must ? [] : [s * 3, s * 2]); ctx.stroke();
+      ctx.setLineDash([]);
+      // 中心
+      if (m.shape === 'circle') {
+        ctx.beginPath(); ctx.arc(m.x, m.y, s * 0.9, 0, Math.PI * 2);
+        if (must) { ctx.fillStyle = color; ctx.fill(); } else { ctx.strokeStyle = color; ctx.lineWidth = s * 0.7; ctx.stroke(); }
       }
     }
     // ふだ（A 目（ズレNG））
     var text = markCaption(m, index);
-    var fs = Math.round(s * 5.6);
+    var fs = Math.round(pu ? pu * 4.6 : s * 5.6);          // ピンのふだは少し小さめ
     ctx.font = '700 ' + fs + 'px system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif';
     var tw = ctx.measureText(text).width, pad = fs * 0.35;
-    var ax = m.shape === 'rect' ? m.x : m.x, ay = m.shape === 'circle' ? m.y - m.r : (m.shape === 'rect' ? m.y : m.y - s * 6);
-    var bx = Math.max(0, Math.min(photo.width - tw - pad * 2, ax - (m.shape === 'rect' ? 0 : (tw + pad * 2) / 2)));
-    var by = Math.max(0, ay - fs - pad * 2 - s);
-    var box = { x: bx, y: by, w: tw + pad * 2, h: fs + pad * 2 };
+    var box;
+    if (pu) {
+      // ピン: ふだは右上にずらして置く（印の場所と、その下の写真をかくさない）。はしでは左や下へよける
+      var bw = tw + pad * 2, bh = fs + pad * 2, gap2 = pu * 7.5;
+      var bx = m.x + gap2, by = m.y - gap2 - bh;
+      if (bx + bw > photo.width) bx = m.x - gap2 - bw;
+      if (by < 0) by = m.y + gap2;
+      bx = Math.max(0, Math.min(photo.width - bw, bx)); by = Math.max(0, Math.min(photo.height - bh, by));
+      box = { x: bx, y: by, w: bw, h: bh };
+      // ふだと印をつなぐ細い線
+      var lx = bx >= m.x ? bx : bx + bw, ly = by + bh / 2 < m.y ? by + bh : by;
+      ctx.beginPath(); ctx.moveTo(m.x + (bx >= m.x ? pu * 2.2 : -pu * 2.2), m.y + (ly > m.y ? pu * 2.2 : -pu * 2.2)); ctx.lineTo(lx, ly);
+      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = pu * 1.6; ctx.stroke();
+      ctx.strokeStyle = color; ctx.lineWidth = pu * 0.7; ctx.stroke();
+    } else {
+      var ax = m.x, ay = m.shape === 'circle' ? m.y - m.r : m.y;
+      var bx2 = Math.max(0, Math.min(photo.width - tw - pad * 2, ax - (m.shape === 'rect' ? 0 : (tw + pad * 2) / 2)));
+      var by2 = Math.max(0, ay - fs - pad * 2 - s);
+      box = { x: bx2, y: by2, w: tw + pad * 2, h: fs + pad * 2 };
+    }
     ctx.fillStyle = must ? color : 'rgba(255,255,255,.93)';
-    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * 0.5);
+    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, pu ? pu * 0.5 : s * 0.5);
     roundRect(ctx, box.x, box.y, box.w, box.h, fs * 0.3); ctx.fill(); ctx.stroke();
     ctx.fillStyle = must ? (m.color === 'white' || m.color === 'yellow' ? '#111' : '#fff') : color;
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(text, box.x + pad, box.y + box.h / 2 + fs * 0.04);
     if (opts.handles) {
+      // 選んでいる印: まん中をかくさない、細い輪（つかむ所は見えない当たり判定で広い）
+      var hr = pu ? pu * 6.5 : s * 3.2;
+      ctx.beginPath(); ctx.arc(m.x, m.y, hr, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1, (pu || s) * 0.8); ctx.strokeStyle = COLORS.sel; ctx.setLineDash([]); ctx.stroke();
       var hp = markHandle(m);
-      ctx.beginPath(); ctx.arc(m.x, m.y, s * 3.2, 0, Math.PI * 2); ctx.fillStyle = 'rgba(245,158,11,.3)'; ctx.fill();
-      ctx.lineWidth = Math.max(1, s * 0.6); ctx.strokeStyle = COLORS.sel; ctx.setLineDash([]); ctx.stroke();
       if (hp) { ctx.beginPath(); ctx.arc(hp.x, hp.y, s * 3.4, 0, Math.PI * 2); ctx.fillStyle = 'rgba(245,158,11,.55)'; ctx.fill(); ctx.stroke(); }
     }
     ctx.restore();
