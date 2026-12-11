@@ -39,7 +39,7 @@ test('ピン（点）の見た目: 太い丸を描かず、細い十字と小さ
   assert.match(d, /function drawPointMark/);
   assert.match(read('js/editor.js'), /d = Math\.hypot\(sp\.x - c\.x, sp\.y - c\.y\) - 8/);
 });
-test('版は v0.6.1', () => {
-  assert.match(read('sw.js'), /const VERSION = 'v0\.6\.1'/);
-  assert.match(read('js/profile.js'), /var VERSION = 'v0\.6\.1'/);
+test('版は v0.6.x（SW と画面で同じ）', () => {
+  const a = /const VERSION = 'v(0\.6\.\d+)'/.exec(read('sw.js')), b = /var VERSION = 'v(0\.6\.\d+)'/.exec(read('js/profile.js'));
+  assert.ok(a && b && a[1] === b[1]);
 });

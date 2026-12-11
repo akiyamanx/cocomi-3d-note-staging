@@ -50,11 +50,11 @@ test('index.html: scene → audio → opening の順。?noopening=1 で飛ばせ
   assert.match(read('js/boot.js'), /c3d\.opening\.sound/);
 });
 
-test('SW の控えにオープニング一式があり、キャッシュ名は v0.6.1', () => {
+test('SW の控えにオープニング一式があり、キャッシュ名は v0.6.2', () => {
   const sw = read('sw.js');
   for (const f of ['./opening.css', './opening.js', './opening-scene.js', './opening-audio.js']) {
     assert.ok(sw.includes("'" + f + "'"), f);
   }
-  assert.match(sw, /const VERSION = 'v0.6.1'/);
-  assert.match(read('js/profile.js'), /var VERSION = 'v0.6.1'/);
+  assert.match(sw, /const VERSION = 'v0.6.2'/);
+  assert.match(read('js/profile.js'), /var VERSION = 'v0.6.2'/);
 });

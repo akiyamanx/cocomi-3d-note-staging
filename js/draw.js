@@ -63,14 +63,14 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(text, cx, cy + fs * 0.04);
     if (opts.handles) {
-      [[d.x1, d.y1], [d.x2, d.y2]].forEach(function (pt) {
-        ctx.beginPath();
-        ctx.arc(pt[0], pt[1], s * 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(245,158,11,.35)';
-        ctx.fill();
-        ctx.lineWidth = Math.max(1, s * 0.6);
-        ctx.strokeStyle = COLORS.sel;
-        ctx.stroke();
+      // 端の「つかみ」（v0.6.2）: 見た目は細い輪（矢印の先と下の写真が見える）。つかめる範囲は見えない当たり判定で広い（editor.js）
+      [[d.x1, d.y1, 1], [d.x2, d.y2, 2]].forEach(function (pt) {
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(pt[0], pt[1], s * 2.7, 0, Math.PI * 2);
+        ctx.lineWidth = s * 1.9; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.stroke();
+        ctx.lineWidth = s * 0.9; ctx.strokeStyle = COLORS.sel; ctx.stroke();
+        ctx.beginPath(); ctx.arc(pt[0], pt[1], s * 0.55, 0, Math.PI * 2);
+        ctx.fillStyle = COLORS.sel; ctx.fill();
       });
     }
     ctx.restore();

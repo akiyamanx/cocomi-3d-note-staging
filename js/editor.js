@@ -18,7 +18,7 @@
       canvas: canvas, ctx: canvas.getContext('2d'), wrap: $('edWrap'),
       mode: 'draw', view: { scale: 1, ox: 0, oy: 0 }, fit: 1,
       pointers: new Map(), act: null, selected: null, boxes: {}, loupe: null, raf: 0,
-      pinShape: 'point', selMark: null, onMarkSelect: opts.onMarkSelect || function () {}, onMarkChange: opts.onMarkChange || function () {}
+      pinShape: 'point', selMark: null, onDeselect: opts.onDeselect || function () {}, onMarkSelect: opts.onMarkSelect || function () {}, onMarkChange: opts.onMarkChange || function () {}
     };
     bind();
     setMode('draw'); setPinShape('point');
@@ -63,7 +63,8 @@
       var b = $(id); if (b) b.setAttribute('aria-checked', String(b.getAttribute('data-mode') === m));
     });
     var pt = $('edPinTools'); if (pt) pt.hidden = m !== 'pin';
-    if (m !== 'pin') { S.selMark = null; S.onMarkSelect(null); }
+    if (m !== 'pin') { S.selMark = null; S.panelFor = null; S.onMarkSelect(null); }
+    else if (S.selected) { S.selected = null; S.onDeselect(); }
     hint(); renderList(); if (S.dpr) draw();
   }
   function setPinShape(sh) {
@@ -107,6 +108,11 @@
       var sx = hx * v.scale + v.ox, sy = hy * v.scale + v.oy;
       if (sx < 30 || sx > S.w - 30 || sy < 30 || sy > S.h - 30) { v.ox = S.w / 2 - hx * v.scale; v.oy = S.h / 2 - hy * v.scale; }
     }
+    var dm = S.selected && findDim(S.selected);
+    if (dm) {
+      var mx = (dm.x1 + dm.x2) / 2, my = (dm.y1 + dm.y2) / 2, qx = mx * v.scale + v.ox, qy = my * v.scale + v.oy;
+      if (qx < 30 || qx > S.w - 30 || qy < 30 || qy > S.h - 30) { v.ox = S.w / 2 - mx * v.scale; v.oy = S.h / 2 - my * v.scale; }
+    }
     draw();
   }
   function fitView() {
@@ -132,7 +138,11 @@
 
   function toImg(sx, sy) { return { x: (sx - S.view.ox) / S.view.scale, y: (sy - S.view.oy) / S.view.scale }; }
   function toScr(ix, iy) { return { x: ix * S.view.scale + S.view.ox, y: iy * S.view.scale + S.view.oy }; }
-  function local(e) { var r = S.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  function local(e) {
+    var r = S.canvas.getBoundingClientRect();
+    var kx = r.width > 0 && S.w ? S.w / r.width : 1, ky = r.height > 0 && S.h ? S.h / r.height : 1;   // 枠の大きさが変わった直後でも、指の位置を内部の座標にそろえる
+    return { x: (e.clientX - r.left) * kx, y: (e.clientY - r.top) * ky };
+  }
   function clampImg(pt) { return { x: Math.max(0, Math.min(S.photo.width, pt.x)), y: Math.max(0, Math.min(S.photo.height, pt.y)) }; }
 
   // 水平・垂直に近いときはまっすぐにそろえる（4°以内）
@@ -172,7 +182,7 @@
     return best;
   }
   function selectMark(m) {
-    S.selMark = m ? m.id : null;
+    S.selMark = m ? m.id : null; S.panelFor = m ? m.id : null;
     S.onMarkSelect(m || null);
     renderList(); draw();
   }
@@ -193,11 +203,12 @@
     return m;
   }
 
+  var HANDLE_HIT = 30;   // 画面の画素
   function hitHandle(sp) {
     if (!S.selected) return null;
     var d = findDim(S.selected);
     if (!d) return null;
-    var r = 26;
+    var r = HANDLE_HIT;   // 見た目は小さい輪、つかめる範囲は広い（指で押しやすい）
     var a = toScr(d.x1, d.y1), b = toScr(d.x2, d.y2);
     if (Math.hypot(sp.x - a.x, sp.y - a.y) < r) return { dim: d, end: 1 };
     if (Math.hypot(sp.x - b.x, sp.y - b.y) < r) return { dim: d, end: 2 };
@@ -241,7 +252,7 @@
       var mh = hitMarkHandle(sp);
       if (mh) { S.act = { type: 'mhandle', m: mh, moved: false }; S.loupe = sp; draw(); return; }
       var hm = hitMark(sp);
-      if (hm) { var ip1 = toImg(sp.x, sp.y); S.act = { type: 'mmove', m: hm, off: { x: hm.x - ip1.x, y: hm.y - ip1.y }, start: sp, moved: false }; selectMark(hm); return; }
+      if (hm) { var ip1 = toImg(sp.x, sp.y); S.act = { type: 'mmove', m: hm, off: { x: hm.x - ip1.x, y: hm.y - ip1.y }, start: sp, moved: false }; S.selMark = hm.id; S.panelFor = S.panelFor === hm.id ? hm.id : null; renderList(); draw(); return; }   // 設定の欄は指を離してから出す（なぞっている最中に枠の大きさが変わらないように）
       var ip2 = clampImg(toImg(sp.x, sp.y));
       S.act = { type: 'mnew', a: ip2, b: ip2, start: sp };
       S.loupe = sp; draw();
@@ -254,9 +265,9 @@
     if (S.mode === 'draw') {
       var ip = clampImg(toImg(sp.x, sp.y));
       S.act = { type: 'draw', a: ip, b: ip, start: sp };
-      S.selected = null; S.loupe = sp; draw();
+      S.selected = null; S.loupe = sp; draw();   // 設定の欄を閉じるのは指を離してから（枠の大きさが指の最中に変わらないように）
     } else {
-      S.act = { type: 'pan', start: sp, o0: { x: S.view.ox, y: S.view.oy } };
+      S.act = { type: 'pan', start: sp, o0: { x: S.view.ox, y: S.view.oy }, moved: false };
     }
   }
 
@@ -275,14 +286,14 @@
       var mw = mm0.shape === 'rect' ? mm0.w : 0, mh2 = mm0.shape === 'rect' ? mm0.h : 0;
       mm0.x = Math.round(Math.max(0, Math.min(S.photo.width - mw, nx)) * 100) / 100;
       mm0.y = Math.round(Math.max(0, Math.min(S.photo.height - mh2, ny)) * 100) / 100;
-      a.moved = true; S.loupe = sp; draw(); S.onMarkSelect(mm0, true);
+      a.moved = true; S.loupe = sp; draw(); if (S.panelFor === mm0.id) S.onMarkSelect(mm0, true);
       return;
     }
     if (a.type === 'mhandle') {
       var ipH = clampImg(toImg(sp.x, sp.y)), mH = a.m;
       if (mH.shape === 'circle') mH.r = Math.round(Math.max(minSize(), Math.min(Math.max(S.photo.width, S.photo.height), Math.hypot(ipH.x - mH.x, ipH.y - mH.y))) * 100) / 100;
       else if (mH.shape === 'rect') { mH.w = Math.round(Math.max(minSize(), Math.min(S.photo.width - mH.x, ipH.x - mH.x)) * 100) / 100; mH.h = Math.round(Math.max(minSize(), Math.min(S.photo.height - mH.y, ipH.y - mH.y)) * 100) / 100; }
-      a.moved = true; S.loupe = sp; draw(); S.onMarkSelect(mH, true);
+      a.moved = true; S.loupe = sp; draw(); if (S.panelFor === mH.id) S.onMarkSelect(mH, true);
       return;
     }
     if (a.type === 'pinch' && S.pointers.size >= 2) {
@@ -299,6 +310,7 @@
       if (a.type === 'tapdim' && Math.hypot(sp.x - a.start.x, sp.y - a.start.y) < 8) return;
       if (a.type === 'tapdim') { a.type = 'pan'; }
       S.view.ox = a.o0.x + sp.x - a.start.x; S.view.oy = a.o0.y + sp.y - a.start.y;
+      if (Math.hypot(sp.x - a.start.x, sp.y - a.start.y) > 6) a.moved = true;
       draw();
     } else if (a.type === 'tapdim' && S.mode === 'draw') {
       // ラベルの上から描き始めたとき（離れたら描く扱い）
@@ -329,7 +341,11 @@
     S.act = null; S.loupe = null;
     if (!a) { draw(); return; }
     if (a.type === 'mnew') { var nm = createMark(a); if (nm) { selectMark(nm); S.onMarkChange('add'); } else draw(); return; }
-    if (a.type === 'mmove' || a.type === 'mhandle') { draw(); if (a.moved) S.onMarkChange('move'); return; }
+    if (a.type === 'mmove' || a.type === 'mhandle') {
+      draw(); if (a.moved) S.onMarkChange('move');
+      if (S.panelFor !== a.m.id && S.selMark === a.m.id) { S.panelFor = a.m.id; S.onMarkSelect(a.m); }   // いまここで欄を出す
+      return;
+    }
     if (a.type === 'draw') {
       var sa = toScr(a.a.x, a.a.y), sb = toScr(a.b.x, a.b.y);
       if (Math.hypot(sb.x - sa.x, sb.y - sa.y) >= 14) {
@@ -343,7 +359,9 @@
         draw(); renderList();
         S.onChange();
         S.onEdit(d, true);
-      } else draw();
+      } else { draw(); clearSelection(); }   // 短すぎるなぞりは矢印にしない（何もない所をさわった扱い → 選びを外す）
+    } else if (a.type === 'pan') {
+      if (!a.moved && S.selected) clearSelection(); else draw();   // 写真の何もない所をさわったら、選びを外す
     } else if (a.type === 'handle') {
       draw();
       if (a.moved) S.onChange(); else S.onEdit(a.h.dim, false);
@@ -449,8 +467,10 @@
     });
   }
 
+  // 矢印の選びを外す。設定の欄（アプリ側）にも知らせる
+  function clearSelection() { if (!S) return; S.selected = null; draw(); renderList(); S.onDeselect(); }
   function deselect() { if (S) { S.selected = null; draw(); } }
 
   root.C3DEditor = { open: open, close: close, setMode: setMode, setPinShape: setPinShape, selectMarkById: function (id) { if (S) selectMark(id ? findMark(id) : null); }, zoomBy: zoomBy, fitView: fitView, redraw: function () { draw(); renderList(); }, relayout: relayout, maxScale: function () { return S ? maxScale() : null; },
-    deselect: deselect, isOpen: function () { return !!S; }, state: function () { return S; } };
+    deselect: deselect, clearSelection: clearSelection, isOpen: function () { return !!S; }, state: function () { return S; } };
 })(window);

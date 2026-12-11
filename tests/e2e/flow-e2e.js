@@ -36,6 +36,7 @@ async function drawArrow(page, x1, y1, x2, y2) {
 }
 async function fillSheet(page, d) {
   await sleep(80); await page.type('#dsValue', d.value);
+  await page.$eval('#dsMore', (e) => { e.open = true; });   // v0.6.2: くわしい項目はふだん閉じている
   await page.click(`#dsKinds input[value="${d.kind}"]`);
   await page.click(`#dsSource input[value="${d.source || 'measured'}"]`);
   await page.click(`#dsFlex input[value="${d.prio === 'ai' ? 'ask' : 'fixed'}"]`);

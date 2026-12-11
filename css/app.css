@@ -116,9 +116,6 @@ fieldset.field{min-width:0}
 .ed-dims button.ai{border-color:var(--ai);color:var(--ai)}
 .ed-dims .none{color:#9bb;font-size:13px;align-self:center}
 /* 寸法シート */
-.sheet{position:fixed;inset:0;z-index:200;background:rgba(5,15,20,.45);display:flex;align-items:flex-end;justify-content:center}
-.sheet-body{background:#fff;color:var(--ink);width:100%;max-width:560px;max-height:calc(100% - var(--top) - 10px);overflow:auto;border-radius:18px 18px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px))}
-.sheet-body h3{margin:0 0 4px;font-size:19px}
 .unit{font-weight:700}
 #dsValue{font-size:22px;font-weight:700;max-width:180px}
 .err{color:#b42318;font-size:13.5px;margin:4px 0 0;min-height:1em}
@@ -164,8 +161,6 @@ fieldset.field{min-width:0}
 @media (max-width:420px){.cv-part{grid-template-columns:22px 1fr}.cv-part .btn{grid-column:1/-1}}
 @media (min-width:900px){
   .photo-list{grid-template-columns:1fr 1fr}
-  .sheet{align-items:center}
-  .sheet-body{border-radius:18px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
@@ -451,3 +446,19 @@ details.help summary{cursor:pointer;font-weight:700;color:var(--teal-d);min-heig
 .editor.mk-open .ed-hint,.editor.mk-open .zoom,.editor.mk-open #edDimList,.editor.mk-open #edPinTools>.chips{display:none}
 .mark-panel{max-height:44vh}
 .mk-coord{font-size:12.5px;color:#cfe6ea;letter-spacing:.01em;font-variant-numeric:tabular-nums;line-height:1.4}
+
+/* v0.6.2: 寸法の入力は写真の下の小さな欄（全画面のシートはやめた） */
+.dim-panel{background:#fff;color:var(--ink);margin:0;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));max-height:48vh;overflow-y:auto;border-top:3px solid #f59e0b}
+.dim-panel[hidden]{display:none}
+.dim-panel .dp-title{margin:0 0 6px;font-size:14px;font-weight:700;color:#8a5a00}
+.dp-row{display:flex;gap:6px;align-items:center}
+.dp-row input{flex:1;min-width:0;font:inherit;font-size:17px;padding:8px 10px;border:2px solid #9db6bf;border-radius:10px;background:#fff;color:#111;font-variant-numeric:tabular-nums}
+.dp-row .unit{flex:none;color:#456}
+.dp-row .btn{flex:none;min-height:44px;padding:6px 12px}
+.dim-panel .err{margin:4px 0 0;min-height:0}
+.dim-panel .err:empty{display:none}
+.ds-more{margin-top:8px;border:1px dashed #9db6bf;border-radius:10px;background:#f7fbfb}
+.ds-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:6px 12px;font-size:14px;font-weight:700;color:#2f5560}
+.ds-more>*:not(summary){margin-left:12px;margin-right:12px}
+.ds-more>*:last-child{margin-bottom:12px}
+.editor.dm-open .ed-hint,.editor.dm-open .zoom,.editor.dm-open #edDimList{display:none}

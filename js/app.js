@@ -307,14 +307,14 @@
       M.PHOTO_LABELS.forEach(function (o) { var op = el('option', null, '写真の種類: ' + o[1]); op.value = o[0]; sel.appendChild(op); });
       sel.value = photo.label;
       sel.onchange = function () { photo.label = sel.value; touch(); };
-      ED.open({ note: st.note, photo: photo, img: r.img, onChange: touch, onEdit: function (d, isNew) { openSheet(d, isNew, photo); },
+      ED.open({ note: st.note, photo: photo, img: r.img, onChange: touch, onEdit: function (d, isNew) { openSheet(d, isNew, photo); }, onDeselect: function () { commitSheet(); },
         onMarkSelect: function (m, live) { ART.showMark(api, photo, m, live); },
         onMarkChange: function (kind) { if (kind === 'limit') toast('ピン・枠は 1枚の写真に ' + M.MAX_MARKS + '個までです'); else touch(); } });
       if (eopts.mode === 'pin') ED.setMode('pin');
       if (dimToEdit) { var s = ED.state(); s.selected = dimToEdit.id; ED.redraw(); openSheet(dimToEdit, false, photo); }
     }).catch(function (e) { toast(e.message || String(e)); });
   }
-  function closeEditor() { closeSheet(); ART.hidePanel(); ED.close(); flush(); setTab('dims'); showScreen('screenNote'); }
+  function closeEditor() { commitSheet(); closeSheet(); ART.hidePanel(); ED.close(); flush(); setTab('dims'); showScreen('screenNote'); }
 
   // ---------- 寸法シート ----------
   function fillSheetOptions() {
@@ -332,41 +332,68 @@
   function clearRadio(name) { Array.prototype.forEach.call(document.querySelectorAll('input[name=' + name + ']'), function (r) { r.checked = false; }); }
   function radio(name, v) { var r = document.querySelector('input[name=' + name + '][value="' + v + '"]'); if (r) r.checked = true; }
   function radioVal(name) { var r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : null; }
+  // v0.6.2: 寸法の入力は、写真の下に出る小さな欄（ピン・枠の欄と同じやり方）。写真は見えたまま。
+  // 長さの入力には自動で入らない（先に矢印の位置をたしかめて、直したいときに自分でさわる）。
+  function setEditorPanelClass(open) {
+    var sc = $('screenEditor'); if (sc) sc.classList.toggle('dm-open', !!open);
+    if (ED.isOpen()) ED.relayout();
+  }
   function openSheet(d, isNew, photo) {
+    if (st.sheetDim && st.sheetDim !== d) applySheet(st.sheetDim, true);   // 前の矢印に書きかけがあれば、そのまま残す
+    var changed = st.sheetDim !== d;
     st.sheetDim = d; st.sheetNew = isNew; st.sheetPhoto = photo;
-    $('dsTitle').textContent = '寸法 ' + M.circled(d.no) + (isNew ? '（新しい矢印）' : '');
+    $('dsTitle').textContent = 'いま選んでいる: ' + M.circled(d.no) + ' 寸法' + (isNew ? '（新しい矢印）' : '');
     $('dsValue').value = d.value == null ? '' : String(d.value);
     $('dsErr').textContent = '';
     radio('kind', d.kind); clearRadio('source'); clearRadio('flex'); if (d.source) radio('source', d.source); if (M.dimFlex(d)) radio('flex', M.dimFlex(d));
     $('dsTool').value = d.tool; $('dsMemo').value = d.memo || '';
     $('dsReason').value = d.reason || ''; $('dsSpread').value = d.spread == null ? '' : String(d.spread); $('dsSpreadErr').textContent = '';
+    if (changed) $('dsMore').open = false;   // くわしい項目はふだん閉じている
     syncReasonWrap();
-    $('dsDelete').textContent = isNew ? 'この矢印を取り消す' : 'この矢印を消す';
+    $('dsDelete').setAttribute('aria-label', isNew ? 'この矢印を取り消す' : 'この矢印を消す');
+    var was = !$('dimSheet').hidden;
     $('dimSheet').hidden = false;
-    setTimeout(function () { var v = $('dsValue'); v.focus(); try { v.select(); } catch (e) { /* 無視 */ } }, 30);
+    if (!was) setEditorPanelClass(true);
   }
   function syncReasonWrap() {
     $('dsReasonWrap').hidden = radioVal('flex') !== 'fixed';
     $('dsToolWrap').hidden = !!radioVal('source') && radioVal('source') !== 'measured';
   }
-  function closeSheet() { $('dimSheet').hidden = true; st.sheetDim = null; }
-  function saveSheet(ev) {
-    if (ev) ev.preventDefault();
-    var d = st.sheetDim; if (!d) return;
-    var raw = $('dsValue').value;
-    var v = M.parseMm(raw);
-    if (Number.isNaN(v)) { $('dsErr').textContent = '数字で入れてね（例: 12.5）。0より大きく5000mm以下。'; $('dsValue').focus(); return; }
+  function closeSheet() {
+    var was = !$('dimSheet').hidden;
+    $('dimSheet').hidden = true; st.sheetDim = null;
+    if (was) setEditorPanelClass(false);
+  }
+  // 欄の中身を矢印に書く。数字が読めないときは、そこだけ前のまま（silent=true のときは文句を言わない）。書けたら true
+  function applySheet(d, silent) {
+    var v = M.parseMm($('dsValue').value);
     var sp = C.parseNum($('dsSpread').value, { min: 0, max: 99.99 });
-    if (Number.isNaN(sp)) { $('dsSpreadErr').textContent = '差は0以上の数字で入れてね（例: 0.05）。わからなければ空でOK。'; $('dsSpread').focus(); return; }
-    d.value = v;
+    if (!silent) {
+      if (Number.isNaN(v)) { $('dsErr').textContent = '数字で入れてね（例: 12.5）。0より大きく5000mm以下。'; $('dsValue').focus(); return false; }
+      if (Number.isNaN(sp)) { $('dsSpreadErr').textContent = '差は0以上の数字で入れてね（例: 0.05）。わからなければ空でOK。'; $('dsMore').open = true; $('dsSpread').focus(); return false; }
+    }
+    if (!Number.isNaN(v)) d.value = v;
     d.kind = radioVal('kind') || 'outer';
     d.source = radioVal('source') || ''; d.flex = radioVal('flex') || '';
     d.priority = d.flex === 'ask' ? 'ai' : 'must';   // 古い版との互換用。判定には flex を使う
     d.tool = $('dsTool').value; st.lastTool = d.tool;
     d.reason = d.flex === 'fixed' ? $('dsReason').value : (d.reason || '');
-    d.spread = sp;
+    if (!Number.isNaN(sp)) d.spread = sp;
     d.memo = $('dsMemo').value.slice(0, 500);
-    closeSheet(); touch(); flush();
+    touch();
+    return true;
+  }
+  // 何もない所をさわった・別の矢印を描き始めた・モードを変えた: 書きかけを残して、欄を閉じる
+  function commitSheet() {
+    var d = st.sheetDim; if (!d) return;
+    applySheet(d, true); closeSheet();
+  }
+  function saveSheet(ev) {
+    if (ev) ev.preventDefault();
+    var d = st.sheetDim; if (!d) return;
+    if (!applySheet(d, false)) return;
+    var v = d.value;
+    closeSheet(); flush();
     ED.deselect(); ED.redraw();
     toast('寸法 ' + M.circled(d.no) + ' を保存しました' + (v == null ? '（長さは未入力）' : '') + (!d.flex || !d.source ? '（' + (!d.source ? '出どころ' : '') + (!d.source && !d.flex ? '・' : '') + (!d.flex ? '変えてよさ' : '') + 'は未回答）' : ''));
   }
@@ -663,7 +690,13 @@
     on('dsFlex', 'change', syncReasonWrap);
     on('dsSource', 'change', syncReasonWrap);
     on('dsDelete', 'click', deleteSheetDim);
-    on('dimSheet', 'click', function (e) { if (e.target === $('dimSheet')) saveSheet(); });
+    // 長さの欄をさわったら、いまの数字を全部えらぶ（そのまま打てば上書き）。自動ではさわらない
+    (function () {
+      var v = $('dsValue'), fresh = false;
+      v.addEventListener('focus', function () { fresh = true; try { v.select(); } catch (e) { /* 無視 */ } });
+      v.addEventListener('mouseup', function (e) { if (fresh) { e.preventDefault(); fresh = false; } });
+      v.addEventListener('touchend', function () { fresh = false; });
+    })();
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !$('dimSheet').hidden) { e.preventDefault(); saveSheet(); }
     });

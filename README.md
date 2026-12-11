@@ -6,6 +6,14 @@ COCOMI WORKS シリーズ。3Dプリンター（Bambu Lab P2S）で作りたい�
 - お試し版URL: https://akiyamanx.github.io/cocomi-3d-note-staging/
 - 本番はまだありません（本番は `/cocomi-3d-note/` を予定。DB名・キャッシュ名は自動で分かれます）
 
+## 使い方（v0.6.2・矢印の端をつまんで直す／寸法の入力は写真の下の小さな欄）
+実機で試した声（「ピンと同じ下パネル式」）をもとに、寸法の矢印まわりを直しました。
+- **矢印の端をつまんで動かす**: 矢印を描いたあと・さわって選んだあとは、選ばれたまま、両はしに細い輪（つかみ）が出る。はしをなぞると矢印がその場で動き、指を離すと保存される（写真の外には出ない）。輪の見た目は細いが、つかめる範囲は見えない当たり判定で広い（中心から約30画面画素）。消して描き直さなくてよい
+- **寸法の入力は、写真の下の小さな欄**（ピン・枠の欄と同じやり方。全画面のシートはやめた）: 上に `いま選んでいる: ① 寸法`、すぐ下に **長さ（mm）**（数字キー）＋「決定」＋「🗑 消す」。選んでいる間はズーム・一覧・ヒントをたたんで、スマホ（390px）でも写真が見える。長さの欄には自動で入らない（先に矢印の位置をたしかめられる。さわると今の数字が全部えらばれ、そのまま打てば上書き）
+- **くわしい項目**（`<details>`・ふだん閉じている）: どこを測った？／出どころ／変えてよさ／なぜ守る？／測った道具／3回測った差／メモ。今までの欄はぜんぶここ。保存される中身は今までと同じ（`schema_version: 4` の寸法のまま）
+- 「決定」で保存して閉じる。何もない所をさわる・別の矢印を描き始める・「寸法にもどる」でも、書きかけは残して閉じる（`Esc` は保存して閉じる）。数字が読めないときは、欄の下にその場で知らせる
+- 新しい矢印は、今までどおり、はなれた所からなぞると描ける（選んでいる矢印があっても）
+
 ## 使い方（v0.6.1・写真をもっと拡大、ピンを小さく、座標を表示）
 スマホで試したときの声をもとに、ピン・枠を置く画面を直しました。
 - **もっと拡大できる**: 「＋」と二本指のつまみ広げで、今まで（全体表示の 12倍）より深く拡大できる。上限は「全体表示の 16倍」と「写真の 1画素を画面の 24画素にする」の大きいほう。スマホでは後者のおかげで、細かいところがつぶれる前にもっと寄れる。「＋」「－」は 1回で 2倍／半分になるので、少ない回数で深いところまで行ける。「全体を表示」と指で動かすのは今までどおり
@@ -80,7 +88,7 @@ COCOMI家族のみんな（🌸ここちゃん・🌙澪ちゃん・🔮クロ�
 ## 作り
 - 静的PWA（GitHub Pages）。外部CDNなし。JSZip 3.10.2 は `vendor/` に同梱（MIT/GPLv3 デュアル、`vendor/JSZIP-LICENSE.md`）
 - オープニングは COCOMI CORE（現調図・部品計算・業務Proと同じ）。`?noopening=1` で飛ばせます（テスト用）
-- サービスワーカーの範囲は `/cocomi-3d-note-staging/` だけ。キャッシュ名は `c3dnote-stg-v0.6.1-stg`（消すのは `c3dnote-stg-` で始まる古い自分のキャッシュだけ。他アプリのキャッシュには触らない。GitHub への通信と Authorization つきの通信は控えない）
+- サービスワーカーの範囲は `/cocomi-3d-note-staging/` だけ。キャッシュ名は `c3dnote-stg-v0.6.2-stg`（消すのは `c3dnote-stg-` で始まる古い自分のキャッシュだけ。他アプリのキャッシュには触らない。GitHub への通信と Authorization つきの通信は控えない）
 - 通信先は同じサイトと `https://api.github.com` だけ（CSP の connect-src）
 - 計算は `js/calc.js`（画面なし・単体テスト付き）、画面は `js/calcview.js`、出典の一覧は `js/sources.js`（調査 `cocomi-3d-note-knowledge` の S01〜）
 - 仕様書（spec.md / spec.json）は schema 4（台帳: `status` / `essentials` / `parts` / `joints` / `look` / `next` / `open` / `decisions` を追加。答えていない古い質問は出さない）。schema 3 の説明（合格条件 `brief`・寸法の `source`/`flex`・`checks`・`trials`・`comparison`・`designer_checklist`・`unanswered` を追加。2までの項目はそのまま。`dimensions[].priority` は must/ai に加えて pending（まだ測ってない・未回答）が入ることがある）。schema 2 の説明: 1の項目はそのまま、`calculations` / `materials_reference` / `references` / 注意の `basis`（出典あり・推測・経験則）などを足しただけ
@@ -98,6 +106,7 @@ NODE_PATH=<node_modules> BASE=... node tests/e2e/upgrade-e2e.js   # 古い形（
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v3-e2e.js [スクショ先]   # v0.3.0: 合格条件〜試作記録〜号ごとのZIP・古い形(schema 2)の移行
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v41-e2e.js [スクショ先]   # v0.4.1: はじめの画面・音・スキップ
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v5-e2e.js [スクショ先]    # v0.5.1: GitHub同期（にせのGitHub）: つなぐ・合わせる・お届け・ぶつかり・合鍵を消す
+NODE_PATH=<node_modules> BASE=... node tests/e2e/v62-e2e.js [スクショ先]   # v0.6.2: 矢印の端をつまむ・寸法の入力（下の小さな欄）・PC幅とスマホ幅390
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v6-e2e.js [スクショ先]    # v0.6.0: 向き・真似・つくり方・質感・ピン／まる／しかく（PC幅とスマホ幅390）
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v4-e2e.js [スクショ先]   # v0.4.0: 台帳（いちらん〜取り込み文〜せってい）とスマホ幅のスクショ
 NODE_PATH=<node_modules> BASE=... node tests/e2e/shots-e2e.js <出力先>   # スマホ幅390・PC幅1280のスクショと横あふれ確認

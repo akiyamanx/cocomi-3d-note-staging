@@ -14,15 +14,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="3D(お試し)">
-<link rel="stylesheet" href="css/app.css?v=0.6.1-stg">
-<link rel="stylesheet" href="opening.css?v=0.6.1-stg">
-<script src="js/profile.js?v=0.6.1-stg"></script>
-<script src="opening-scene.js?v=0.6.1-stg"></script>
-<script src="opening-audio.js?v=0.6.1-stg"></script>
-<script src="opening.js?v=0.6.1-stg"></script>
+<link rel="stylesheet" href="css/app.css?v=0.6.2-stg">
+<link rel="stylesheet" href="opening.css?v=0.6.2-stg">
+<script src="js/profile.js?v=0.6.2-stg"></script>
+<script src="opening-scene.js?v=0.6.2-stg"></script>
+<script src="opening-audio.js?v=0.6.2-stg"></script>
+<script src="opening.js?v=0.6.2-stg"></script>
 </head>
 <body>
-<script src="js/boot.js?v=0.6.1-stg"></script>
+<script src="js/boot.js?v=0.6.2-stg"></script>
 <main id="app">
 
 <!-- いちらん -->
@@ -281,51 +281,52 @@
     </div>
     <div id="markPanel" class="mark-panel" hidden aria-label="選んだピン・枠を直す"></div>
   </div>
+  <div id="dimSheet" class="dim-panel" role="group" aria-labelledby="dsTitle" hidden>
+    <form id="dimForm" autocomplete="off" novalidate>
+      <h3 id="dsTitle" class="dp-title">寸法</h3>
+      <div class="dp-row">
+        <label for="dsValue" class="vh">長さ（mm）</label>
+        <input id="dsValue" type="text" inputmode="decimal" placeholder="例: 12.5" maxlength="10" aria-describedby="dsErr">
+        <span class="unit">mm</span>
+        <button type="submit" class="btn primary" id="dsSave">決定</button>
+        <button type="button" class="btn danger" id="dsDelete" aria-label="この矢印を消す">🗑 消す</button>
+      </div>
+      <p id="dsErr" class="err" role="alert"></p>
+      <details id="dsMore" class="ds-more">
+        <summary>くわしい項目（どこを測った？・メモなど）</summary>
+        <fieldset class="field"><legend class="lbl">どこを測った？</legend><div id="dsKinds" class="choices small"></div></fieldset>
+        <fieldset class="field"><legend class="lbl">この数字の出どころは？</legend>
+          <div class="choices small" id="dsSource">
+            <label class="opt"><input type="radio" name="source" value="measured"> 実測（自分で測った）</label>
+            <label class="opt"><input type="radio" name="source" value="maker"> メーカー資料（説明書の値）</label>
+            <label class="opt"><input type="radio" name="source" value="assumed"> 仮定（とりあえずの数字）</label>
+            <label class="opt"><input type="radio" name="source" value="calc"> 計算（計算で出した）</label>
+          </div>
+          <p class="hint">選ばないと、仕様書には「未回答」と出ます。</p>
+        </fieldset>
+        <fieldset class="field"><legend class="lbl">この数字は変えてもいい？</legend>
+          <div class="choices small" id="dsFlex">
+            <label class="opt"><input type="radio" name="flex" value="fixed"> 🔴 変えちゃダメ</label>
+            <label class="opt"><input type="radio" name="flex" value="ask"> 🔵 相談すれば変えてOK</label>
+            <label class="opt"><input type="radio" name="flex" value="unmeasured"> 🟣 まだ測ってない</label>
+          </div>
+          <p class="hint">選ばないと、仕様書には「未回答」と出ます（おまかせにはなりません）。</p>
+        </fieldset>
+        <div class="field" id="dsReasonWrap"><label for="dsReason" class="lbl">なぜこの寸法を守る？</label><select id="dsReason"></select>
+          <p class="hint">理由があると、設計部長が「変えてよい寸法」を見分けられます。</p></div>
+        <div class="field" id="dsToolWrap"><label for="dsTool" class="lbl">測った道具</label><select id="dsTool"></select></div>
+        <div class="field"><label for="dsSpread" class="lbl">3回測った差（わかれば）</label>
+          <div class="row"><input id="dsSpread" type="text" inputmode="decimal" placeholder="例: 0.05" maxlength="8"><span class="unit">mm</span></div>
+          <p id="dsSpreadErr" class="err" role="alert"></p>
+          <p class="hint">同じ所を3回測って、いちばん大きい値と小さい値の差。</p></div>
+        <div class="field"><label for="dsMemo" class="lbl">メモ</label><textarea id="dsMemo" rows="2" maxlength="500" placeholder="例: サーボの取付穴の中心から中心"></textarea></div>
+      </details>
+    </form>
+  </div>
   <div id="edDimList" class="ed-dims" aria-label="この写真の寸法"></div>
 </section>
 
-<!-- 寸法の入力シート -->
-<div id="dimSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="dsTitle" hidden>
-  <form id="dimForm" class="sheet-body" autocomplete="off" novalidate>
-    <h3 id="dsTitle">寸法</h3>
-    <div class="field">
-      <label for="dsValue" class="lbl">長さ（mm）</label>
-      <div class="row"><input id="dsValue" type="text" inputmode="decimal" placeholder="例: 12.5" maxlength="10"><span class="unit">mm</span></div>
-      <p id="dsErr" class="err" role="alert"></p>
-    </div>
-    <fieldset class="field"><legend class="lbl">どこを測った？</legend><div id="dsKinds" class="choices small"></div></fieldset>
-    <fieldset class="field"><legend class="lbl">この数字の出どころは？</legend>
-      <div class="choices small" id="dsSource">
-        <label class="opt"><input type="radio" name="source" value="measured"> 実測（自分で測った）</label>
-        <label class="opt"><input type="radio" name="source" value="maker"> メーカー資料（説明書の値）</label>
-        <label class="opt"><input type="radio" name="source" value="assumed"> 仮定（とりあえずの数字）</label>
-        <label class="opt"><input type="radio" name="source" value="calc"> 計算（計算で出した）</label>
-      </div>
-      <p class="hint">選ばないと、仕様書には「未回答」と出ます。</p>
-    </fieldset>
-    <fieldset class="field"><legend class="lbl">この数字は変えてもいい？</legend>
-      <div class="choices small" id="dsFlex">
-        <label class="opt"><input type="radio" name="flex" value="fixed"> 🔴 変えちゃダメ</label>
-        <label class="opt"><input type="radio" name="flex" value="ask"> 🔵 相談すれば変えてOK</label>
-        <label class="opt"><input type="radio" name="flex" value="unmeasured"> 🟣 まだ測ってない</label>
-      </div>
-      <p class="hint">選ばないと、仕様書には「未回答」と出ます（おまかせにはなりません）。</p>
-    </fieldset>
-    <div class="field" id="dsReasonWrap"><label for="dsReason" class="lbl">なぜこの寸法を守る？</label><select id="dsReason"></select>
-      <p class="hint">理由があると、設計部長が「変えてよい寸法」を見分けられます。</p></div>
-    <div class="field" id="dsToolWrap"><label for="dsTool" class="lbl">測った道具</label><select id="dsTool"></select></div>
-    <div class="field"><label for="dsSpread" class="lbl">3回測った差（わかれば）</label>
-      <div class="row"><input id="dsSpread" type="text" inputmode="decimal" placeholder="例: 0.05" maxlength="8"><span class="unit">mm</span></div>
-      <p id="dsSpreadErr" class="err" role="alert"></p>
-      <p class="hint">同じ所を3回測って、いちばん大きい値と小さい値の差。</p></div>
-    <div class="field"><label for="dsMemo" class="lbl">メモ</label><textarea id="dsMemo" rows="2" maxlength="500" placeholder="例: サーボの取付穴の中心から中心"></textarea></div>
-    <div class="row between">
-      <button type="button" class="btn danger" id="dsDelete">この矢印を消す</button>
-      <button type="submit" class="btn primary" id="dsSave">決定</button>
-    </div>
-  </form>
-</div>
-
+<!-- 寸法の入力（v0.6.2: 写真の下に出る小さな欄。写真をかくす全画面のシートはやめた） -->
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </main>
 <nav id="bottomNav" class="bnav" aria-label="メニュー">
@@ -337,24 +338,24 @@
   </div>
 </nav>
 <script src="vendor/jszip.min.js?v=3.10.2"></script>
-<script src="js/sources.js?v=0.6.1-stg"></script>
-<script src="js/calc.js?v=0.6.1-stg"></script>
-<script src="js/model.js?v=0.6.1-stg"></script>
-<script src="js/trial.js?v=0.6.1-stg"></script>
-<script src="js/wizard.js?v=0.6.1-stg"></script>
-<script src="js/ledger.js?v=0.6.1-stg"></script>
-<script src="js/spec.js?v=0.6.1-stg"></script>
-<script src="js/zipper.js?v=0.6.1-stg"></script>
-<script src="js/db.js?v=0.6.1-stg"></script>
-<script src="js/draw.js?v=0.6.1-stg"></script>
-<script src="js/editor.js?v=0.6.1-stg"></script>
-<script src="js/calcview.js?v=0.6.1-stg"></script>
-<script src="js/goalview.js?v=0.6.1-stg"></script>
-<script src="js/trialview.js?v=0.6.1-stg"></script>
-<script src="js/ledgerview.js?v=0.6.1-stg"></script>
-<script src="js/artview.js?v=0.6.1-stg"></script>
-<script src="js/ghsync.js?v=0.6.1-stg"></script>
-<script src="js/syncview.js?v=0.6.1-stg"></script>
-<script src="js/app.js?v=0.6.1-stg"></script>
+<script src="js/sources.js?v=0.6.2-stg"></script>
+<script src="js/calc.js?v=0.6.2-stg"></script>
+<script src="js/model.js?v=0.6.2-stg"></script>
+<script src="js/trial.js?v=0.6.2-stg"></script>
+<script src="js/wizard.js?v=0.6.2-stg"></script>
+<script src="js/ledger.js?v=0.6.2-stg"></script>
+<script src="js/spec.js?v=0.6.2-stg"></script>
+<script src="js/zipper.js?v=0.6.2-stg"></script>
+<script src="js/db.js?v=0.6.2-stg"></script>
+<script src="js/draw.js?v=0.6.2-stg"></script>
+<script src="js/editor.js?v=0.6.2-stg"></script>
+<script src="js/calcview.js?v=0.6.2-stg"></script>
+<script src="js/goalview.js?v=0.6.2-stg"></script>
+<script src="js/trialview.js?v=0.6.2-stg"></script>
+<script src="js/ledgerview.js?v=0.6.2-stg"></script>
+<script src="js/artview.js?v=0.6.2-stg"></script>
+<script src="js/ghsync.js?v=0.6.2-stg"></script>
+<script src="js/syncview.js?v=0.6.2-stg"></script>
+<script src="js/app.js?v=0.6.2-stg"></script>
 </body>
 </html>

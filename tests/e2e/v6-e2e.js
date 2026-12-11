@@ -21,7 +21,8 @@ async function shot(page, name) {
 async function scr(page, ix, iy) {
   return page.evaluate((ix, iy) => {
     const s = window.C3DEditor.state(); const r = s.canvas.getBoundingClientRect();
-    return { x: r.left + ix * s.view.scale + s.view.ox, y: r.top + iy * s.view.scale + s.view.oy };
+    const kx = r.width / s.w, ky = r.height / s.h;   // 枠の大きさが変わった直後は、見た目と内部の大きさが少しちがう
+    return { x: r.left + (ix * s.view.scale + s.view.ox) * kx, y: r.top + (iy * s.view.scale + s.view.oy) * ky };
   }, ix, iy);
 }
 async function drag(page, x1, y1, x2, y2) {
@@ -62,7 +63,7 @@ async function run(browser, label, vp) {
   page.on('dialog', (d) => d.accept());
   await page.setViewport(vp);
   await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
-  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.6.1-stg'), '画面の版が v0.6.1-stg');
+  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.6.2-stg'), '画面の版が v0.6.2-stg');
 
   // 1) ふつうの件: 新しい欄は閉じていて、ふだんの画面は今まで通り
   await page.type('#newNoteName', 'たぬきの置物（例）');
@@ -172,8 +173,9 @@ async function run(browser, label, vp) {
   ok(await page.$eval('#edPinTools', (e) => e.hidden), '寸法モードでは、ピン・枠の道具は出ない');
   await drag(page, dim.w * 0.1, dim.h * 0.9, dim.w * 0.5, dim.h * 0.9);
   await page.waitForSelector('#dimSheet:not([hidden])', { timeout: 3000 });
-  ok(true, '寸法の矢印は今まで通り描けて、入力欄が開く');
+  ok(true, '寸法の矢印は今まで通り描けて、入力の欄（下の小さな欄）が開く');
   await page.type('#dsValue', '45.2');
+  await page.$eval('#dsMore', (e) => { e.open = true; });
   await page.click('#dsKinds input[value="outer"]');
   await page.click('#dsSource input[value="measured"]');
   const save = await page.$('#dsSave'); if (save) await save.click(); else await page.keyboard.press('Enter');

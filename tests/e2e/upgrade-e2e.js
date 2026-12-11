@@ -86,7 +86,8 @@ const V1_NOTE = {
   await sleep(300);
   await page.evaluate(() => { const li = Array.from(document.querySelectorAll('#edDimList button'))[0]; li.click(); });
   await page.waitForSelector('#dimSheet:not([hidden])');
-  await sleep(150); // シートを開いた直後の自動フォーカス（30ms後）が終わってから打つ
+  await sleep(150);
+  await page.$eval('#dsMore', (e) => { e.open = true; });   // v0.6.2: くわしい項目はふだん閉じている
   ok(await page.$eval('#dsReasonWrap', (e) => !e.hidden), '「変えちゃダメ」では理由の欄が出る');
   await page.select('#dsReason', 'mate'); await page.type('#dsSpread', '0.05');
   await shot(page, '04b-dim-sheet-reason');
