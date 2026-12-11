@@ -88,10 +88,17 @@
   function gapOrNull(v) { if (v === null || v === undefined || v === '') return null; var n = Number(v); return isFinite(n) && n >= -50 && n <= 50 ? Math.round(n * 1000) / 1000 : null; }
   function normLook(x) {
     x = x || {};
-    return { mood: s(x.mood, 300), refs: s(x.refs, 300), place: s(x.place, 300), size: s(x.size, 200), keep: s(x.keep, 300), free: s(x.free, 300) };
+    var o = { mood: s(x.mood, 300), refs: s(x.refs, 300), place: s(x.place, 300), size: s(x.size, 200), keep: s(x.keep, 300), free: s(x.free, 300) };
+    var art = M.lookArt(x);   // v0.6.0: つくり方・質感（選んだときだけキーができる）
+    if (art.buildMode) o.buildMode = art.buildMode;
+    if (art.surfaceTexture) o.surfaceTexture = art.surfaceTexture;
+    return o;
   }
+  var LOOK_TEXT_KEYS = ['mood', 'refs', 'place', 'size', 'keep', 'free'];
   function normItem(x, p) { x = x || {}; if (typeof x === 'string') x = { text: x }; var w = oneOf(x.who, WHO, '') || whoFrom(x.who).who; return { id: idOr(x.id, p), text: s(x.text, 300), who: w, done: !!x.done }; }
-  function lookIsEmpty(l) { return !l || !Object.keys(l).some(function (k) { return String(l[k] || '').trim(); }); }
+  // 「見た目の文章の欄」が空か（つくり方・質感のチップは別。チップだけ選んでも文章の欄は勝手に開かない）
+  function lookIsEmpty(l) { return !l || !LOOK_TEXT_KEYS.some(function (k) { return String(l[k] || '').trim(); }); }
+  function lookHasArt(l) { return !!(l && (l.buildMode || l.surfaceTexture)); }
 
   // schema 3 → 4: 足りない項目を足すだけ（消さない・保存はしない）
   function migrate(n) {
@@ -193,12 +200,16 @@
       L.push('- ' + one(j.name || '名前なし') + '（' + jointKindLabel(j.kind) + '・' + (j.flex ? M.flexLabel(j.flex) : '変えてよさ未回答') + '）: ' + (one(j.aName) || 'A') + ' ' + mm(j.aMm) + (j.aSource ? '[' + M.sourceLabel(j.aSource) + ']' : '') + ' / ' + (one(j.bName) || 'B') + ' ' + mm(j.bMm) + (j.bSource ? '[' + M.sourceLabel(j.bSource) + ']' : '') +
         ' → すき間 ' + mm(g.g) + '（ねらい ' + (j.gapMin == null ? '?' : j.gapMin) + '〜' + (j.gapMax == null ? '?' : j.gapMax) + 'mm・' + g.text + '）');
     });
-    if (n.lookOn) {
-      var l = n.look;
+    if (n.lookOn || lookHasArt(n.look)) {
+      var l = n.look || {};
       L.push('');
       L.push('## 見た目を大事にするところ');
-      [['mood', '雰囲気'], ['refs', '参考の絵'], ['place', '置き場所・見る向き'], ['size', '大きさ'], ['keep', 'ゆずれない所'], ['free', 'おまかせにする所']].forEach(function (k) { L.push('- ' + k[1] + ': ' + (one(l[k[0]]) || '未回答')); });
+      if (n.lookOn) [['mood', '雰囲気'], ['refs', '参考の絵'], ['place', '置き場所・見る向き'], ['size', '大きさ'], ['keep', 'ゆずれない所'], ['free', 'おまかせにする所']].forEach(function (k) { L.push('- ' + k[1] + ': ' + (one(l[k[0]]) || '未回答')); });
+      if (l.buildMode) L.push('- つくり方: ' + M.buildModeLabel(l.buildMode));
+      if (l.surfaceTexture) L.push('- 表面の質感: ' + M.surfaceLabel(l.surfaceTexture));
     }
+    var pl = photoLines(n);
+    if (pl.length) { L.push(''); L.push('## 写真の向き・真似したい所・ピンと枠（写真は入っていません。位置は写真の左上からの割合）'); pl.forEach(function (x) { L.push(x); }); }
     L.push('');
     L.push('## 寸法');
     var dims = M.allDims(n);
@@ -243,6 +254,24 @@
     return L.join('\n') + '\n';
   }
   function one(t) { return String(t == null ? '' : t).replace(/\r?\n/g, ' ').trim(); }
+  // v0.6.0: 向き・真似したい所・ピンと枠の文章（何もなければ空）。位置は「写真の左上からの割合」で書く
+  function pct(v, total) { return total > 0 ? Math.round(v / total * 1000) / 10 + '%' : Math.round(v) + 'px'; }
+  function markText(m, i, p) {
+    var pos = m.shape === 'rect'
+      ? '左上から 横' + pct(m.x, p.width) + '・縦' + pct(m.y, p.height) + '、大きさ 横' + pct(m.w, p.width) + '×縦' + pct(m.h, p.height)
+      : '中心 横' + pct(m.x, p.width) + '・縦' + pct(m.y, p.height) + (m.shape === 'circle' ? '、半径 ' + pct(m.r, Math.min(p.width, p.height)) + '（短い辺に対して）' : '');
+    return '  - ' + M.markLetter(i) + ' ' + M.markShapeLabel(m.shape) + '［' + M.markPriorityLabel(m.priority) + '］' + (m.label ? '「' + one(m.label) + '」' : '') + ' ' + pos + (m.memo ? '（' + one(m.memo) + '）' : '');
+  }
+  function photoLines(n) {
+    var out = [];
+    (n.photos || []).forEach(function (p, i) {
+      var x = M.photoExtras(p);
+      if (!x.view && !x.borrow && !x.marks) return;
+      out.push('- ' + (i + 1) + '枚目（' + M.photoLabelShort(p.label) + '）' + (x.view ? ' 向き: ' + M.viewLabel(x.view) : '') + (x.borrow ? ' ／ 真似したい所: ' + x.borrow.map(M.borrowLabel).join('・') : ''));
+      (x.marks || []).forEach(function (m, j) { out.push(markText(m, j, p)); });
+    });
+    return out;
+  }
   function jst(isoStr) {
     try { var d = new Date(Date.parse(isoStr) + 9 * 3600 * 1000); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); } catch (e) { return ''; }
   }
@@ -344,7 +373,7 @@
     arr(data.parts, 40).forEach(function (x) { var p = normPart(x); var ex = (note.parts || []).filter(function (q) { return q.name === p.name; })[0]; plan.parts.push({ p: p, ex: ex || null, raw: x || {} }); C.push((ex ? '部品を直す: ' : '部品を足す: ') + p.name); });
     arr(data.joints, 60).forEach(function (x) { var j = normJoint(x); var ex = j.name ? (note.joints || []).filter(function (q) { return q.name === j.name; })[0] : null; plan.joints.push({ j: j, ex: ex || null, raw: x || {} }); C.push((ex ? 'つなぎ目を直す: ' : 'つなぎ目を足す: ') + (j.name || '名前なし')); });
     if (data.noJoints === true) { plan.noJoints = true; C.push('つなぎ目なし、にする'); }
-    if (data.look && typeof data.look === 'object') { plan.look = normLook(data.look); C.push('見た目の欄を書く（空でない所だけ）'); }
+    if (data.look && typeof data.look === 'object') { plan.look = normLook(data.look); C.push('見た目の欄を書く（空でない所だけ' + (plan.look.buildMode ? '・つくり方: ' + M.buildModeLabel(plan.look.buildMode) : '') + (plan.look.surfaceTexture ? '・質感: ' + M.surfaceLabel(plan.look.surfaceTexture) : '') + '）'); }
     if (Array.isArray(data.next)) { plan.next = data.next.slice(0, 30).map(function (x) { return normItem(x, 'next'); }).filter(function (x) { return x.text; }); C.push('次にやることを入れかえる（' + plan.next.length + '件）'); }
     arr(data.open, 60).forEach(function (x) { var o = normItem(x, 'open'); if (o.text) { plan.open.push(o); C.push('まだ決まっていないことを足す: ' + o.text.slice(0, 60)); } });
     if (data.brief && typeof data.brief === 'object') {
@@ -395,7 +424,7 @@
       else note.joints.push(x.j);
     });
     if (plan.noJoints) note.noJoints = true;
-    if (plan.look) { Object.keys(plan.look).forEach(function (k) { if (plan.look[k]) note.look[k] = plan.look[k]; }); note.lookOn = true; }
+    if (plan.look) { Object.keys(plan.look).forEach(function (k) { if (plan.look[k]) note.look[k] = plan.look[k]; }); if (!lookIsEmpty(plan.look)) note.lookOn = true; }
     if (plan.next) note.next = plan.next;
     plan.open.forEach(function (o) { note.open.push(o); });
     if (plan.brief) {
@@ -436,7 +465,7 @@
   return {
     WHO: WHO, KINDS: KINDS, STATUSES: STATUSES, SHAPES: SHAPES, MAKES: MAKES, JOINT_KINDS: JOINT_KINDS, CURVE_NOTE: CURVE_NOTE, IMPORT_EXAMPLE: IMPORT_EXAMPLE,
     whoLabel: whoLabel, whoFrom: whoFrom, senderKey: senderKey, senderLabel: senderLabel, FAMILY: FAMILY, kindLabel: kindLabel, statusLabel: statusLabel, shapeLabel: shapeLabel, makeLabel: makeLabel, jointKindLabel: jointKindLabel,
-    normDecision: normDecision, normPart: normPart, normJoint: normJoint, normLook: normLook, normItem: normItem, lookIsEmpty: lookIsEmpty,
+    normDecision: normDecision, normPart: normPart, normJoint: normJoint, normLook: normLook, normItem: normItem, lookIsEmpty: lookIsEmpty, lookHasArt: lookHasArt, photoLines: photoLines, markText: markText,
     migrate: migrate, autoStatus: autoStatus, status: status, statusText: statusText, essentials: essentials, lastPrint: lastPrint,
     jointGap: jointGap, gapJudge: gapJudge, addDecision: addDecision, sortedDecisions: sortedDecisions,
     summary: summary, parseImport: parseImport, applyImport: applyImport, planCount: planCount, jst: jst

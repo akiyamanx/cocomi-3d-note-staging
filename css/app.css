@@ -412,3 +412,41 @@ details.help summary{cursor:pointer;font-weight:700;color:var(--teal-d);min-heig
 /* v0.5.2: 家族へのお約束 */
 .family-notice{margin:.5em 0;padding:.6em .8em;border:2px solid #f0b429;border-radius:12px;background:#fff8e1;color:#3a2e00;font-size:.95em;line-height:1.6}
 .family-notice a{font-weight:700}
+
+/* v0.6.0: アート・キャラもの向けのワンタップ（ふだんは閉じている） */
+.art-details{margin:10px 0;border:1px dashed #9db6bf;border-radius:12px;background:#f7fbfb;padding:0}
+.art-details>summary{list-style:none;cursor:pointer;min-height:44px;display:block;line-height:1.7;padding:9px 12px;font-size:14px;font-weight:700;color:#2f5560}
+.art-details>summary::-webkit-details-marker{display:none}
+.art-details>summary::before{content:"▸ ";color:#2f5560}
+.art-details[open]>summary::before{content:"▾ "}
+.art-details.has-value{border-style:solid;border-color:var(--teal-d);background:#effafa}
+.art-details>*:not(summary){margin-left:12px;margin-right:12px}
+.art-details>*:last-child{margin-bottom:12px}
+.art-details .lbl{margin-top:10px;margin-bottom:4px}
+.art-badge{display:inline-block;margin-left:8px;vertical-align:1px;padding:2px 10px;border-radius:999px;background:var(--teal-d);color:#fff;font-size:12.5px;font-weight:700}
+.art-badge[hidden]{display:none}
+.photo-art{margin:2px 0}
+.photo-art>summary{min-height:40px;font-size:13px}
+.photo-art .row .btn{width:100%}
+.ed-pin{display:flex;flex-direction:column;gap:6px;padding:6px 8px;background:#13262f}
+.ed-pin[hidden],.mark-panel[hidden]{display:none}
+.ed-pin .chip{background:#1d3540;color:#dff;border-color:#4d7380}
+.ed-pin .chip[aria-pressed=true]{background:var(--teal);border-color:#9de3e4;color:#fff}
+.mark-panel{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:#0b171d;border:1px solid #3a5a66;max-height:34vh;overflow-y:auto}
+.mk-title{font-size:13px;font-weight:700;color:#9de3e4}
+.mk-row{display:flex;gap:6px;align-items:center}
+.mk-row input{flex:1;min-width:0}
+.mk-row .btn{flex:none;min-height:40px;padding:6px 12px}
+.mark-panel input[type=text]{width:100%;font:inherit;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid #4d7380;background:#fff;color:#111}
+.mk-size{display:flex;align-items:center;gap:10px;font-size:13.5px;color:#dff}
+.mk-size input{flex:1;min-width:0}
+.mk-colors{gap:4px}
+.mk-dot{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;border:3px solid #fff0}
+.mk-dot[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--teal)}
+.mk-auto{min-height:34px;padding:0 10px;font-size:13px}
+.ed-dims button.sel{outline:3px solid #f59e0b}
+.seg button{padding:6px 9px}
+@media (max-width:420px){.seg button{font-size:13.5px;padding:6px 7px}}
+
+.editor.mk-open .ed-hint,.editor.mk-open .zoom,.editor.mk-open #edDimList,.editor.mk-open #edPinTools>.chips{display:none}
+.mark-panel{max-height:44vh}

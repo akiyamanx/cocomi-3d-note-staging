@@ -6,6 +6,16 @@ COCOMI WORKS シリーズ。3Dプリンター（Bambu Lab P2S）で作りたい�
 - お試し版URL: https://akiyamanx.github.io/cocomi-3d-note-staging/
 - 本番はまだありません（本番は `/cocomi-3d-note/` を予定。DB名・キャッシュ名は自動で分かれます）
 
+## 使い方（v0.6.0・アート・キャラものの「決めたこと」を、ワンタップで）
+有機的な形・キャラ・フィギュア・LEDジオラマ・ニットのような質感・AMSなしのはめ合わせ色分け、などのモデルを3D設計で正確に再現できるよう、**選ぶ・写真にさわる**だけで残せます。ふつうの機械の部品のメモは、これまでどおり変わりません（新しい欄は、ふだん閉じています）。
+- **写真ごと**（「寸法」タブの写真カードの「🏷 向き・真似したい所・ピン」を開く）: 向き＝正面 / うしろ / 左 / 右 / 上 / 下 / ななめ / イメージ画（1つ。もう一度押すと外れる）、真似したい所＝形・シルエット / 質感・表面 / 色・配色 / しかけ・構造（いくつでも）
+- **見た目のつくり方・質感**（「部品・つなぎ目」タブの「🧸 つくり方・質感を選ぶ」）: つくり方＝1パーツ / AMSで色分け / AMSなし（はめ合わせ）/ LED・半透明 / 重ね絵・レイヤー / 平らに印刷、質感＝なめらか / ニット・あみあみ / ふわふわ・羽 / 木・石（どちらも1つ。もう一度押すと外れる）
+- **ピン・枠**（写真の書き込み画面の「📍 ピン・枠」）: ピン（点）はタップ1回、まる・しかくはなぞるかタップ（大きさは下のスライダーで直す）。「🔒 絶対ズレNG」と「🤖 AIおまかせ」は見た目も変わる（ズレNG＝実線＋塗り、おまかせ＝点線の白ぬき）。名前（短く）・色・メモ（なくてOK）・消す。1枚の写真に26個まで。位置は寸法と同じ写真の画素。矢印入りの写真（`_arrows.png`）にも描かれる
+- 閉じていても、選んだ内容は見出しの横の札（例: `正面 ・ 真似: 形・色 ・ ピン・枠 3`）で分かる
+- 書き出し: 「🌸 ここちゃんに渡す用で書き出す」・葵に見せるまとめ・`spec.md` / `spec.json` に、見た目のつくり方・質感、写真ごとの向き・真似したい所・ピンと枠（A, B, C… ＋ 割合の位置）が入る。選んでいないときは何も増えない
+- 古いノート（`schema_version: 4`）はそのまま読める・合わせられる・書き出せる（新しい欄はすべて任意。選ぶまでキーを作らない）。GitHub の同期・ぶつかったときの控え・`_家族へのお約束` は変わらず。写真の向き・ピン・枠は、写真と同じく端末のノートの中身として一緒に同期される（写真そのものは同期しない）
+- 家族からの取り込み文は、`look.buildMode` / `look.surfaceTexture` だけ受け取る（決まった値のみ。それ以外は捨てる）。ピン・枠は写真に結びつくため、取り込み文では入れられない
+
 ## 使い方（v0.5.2・家族へのお約束を最初に）
 COCOMI家族のAIが、アプリや台帳を見たときに最初に説明書を読めるようにしました。
 - 置き場の `notes/data.json` の **いちばん上の欄** に `_家族へのお約束` を書く（約束・ファイル名の決まり・送り主・説明書 `docs/family-guide.md` へのリンク）。アプリは読むときに気にしない（知らない欄として持ち回るだけ）。お約束がない台帳も、これまでどおり読める
@@ -59,12 +69,12 @@ COCOMI家族のみんな（🌸ここちゃん・🌙澪ちゃん・🔮クロ�
 - 書き込みは sha つき（Contents API）。先に別の端末が保存していたら（409）読み直して合わせ直す（最大4回）。黙って上書きしない
 - 合鍵などの端末だけの設定（localStorage・お試しは `_stg` つき）: `c3d.gh.token` / `c3d.gh.repo` / `c3d.gh.auto` / `c3d.gh.last` / `c3d.gh.bases`（前に同期した版）/ `c3d.gh.tombs`（消した印）/ `c3d.gh.applied` / `c3d.gh.prebackup`（つなぐ前の控え）
 - 「せってい」から JSON でバックアップ／読み込み。v0.4.0 にする前の古いノートは、最初に開いたときに一度だけ端末（localStorage）へ控えを残す（写真は元のまま。せっていの「移行前の控えを保存」で書き出せる）
-- データ構造: `js/model.js`（`schema_version: 4`。台帳の欄 `decisions` / `parts` / `joints` / `look` / `next` / `open` / `status` は `js/ledger.js`。1〜3のノートは開くと写しに足りない欄が足される。保存は直したときだけ）。（旧メモ）次段階の試し刷り記録 `prints` と版履歴 `revisions` の入れ物は用意済み
+- データ構造: `js/model.js`（`schema_version: 4`のまま。v0.6.0で任意の欄だけ足した: 写真の `view` / `borrow` / `marks[]`、`look.buildMode` / `look.surfaceTexture`。台帳の欄 `decisions` / `parts` / `joints` / `look` / `next` / `open` / `status` は `js/ledger.js`。1〜3のノートは開くと写しに足りない欄が足される。保存は直したときだけ）。（旧メモ）次段階の試し刷り記録 `prints` と版履歴 `revisions` の入れ物は用意済み
 
 ## 作り
 - 静的PWA（GitHub Pages）。外部CDNなし。JSZip 3.10.2 は `vendor/` に同梱（MIT/GPLv3 デュアル、`vendor/JSZIP-LICENSE.md`）
 - オープニングは COCOMI CORE（現調図・部品計算・業務Proと同じ）。`?noopening=1` で飛ばせます（テスト用）
-- サービスワーカーの範囲は `/cocomi-3d-note-staging/` だけ。キャッシュ名は `c3dnote-stg-v0.5.2-stg`（消すのは `c3dnote-stg-` で始まる古い自分のキャッシュだけ。他アプリのキャッシュには触らない。GitHub への通信と Authorization つきの通信は控えない）
+- サービスワーカーの範囲は `/cocomi-3d-note-staging/` だけ。キャッシュ名は `c3dnote-stg-v0.6.0-stg`（消すのは `c3dnote-stg-` で始まる古い自分のキャッシュだけ。他アプリのキャッシュには触らない。GitHub への通信と Authorization つきの通信は控えない）
 - 通信先は同じサイトと `https://api.github.com` だけ（CSP の connect-src）
 - 計算は `js/calc.js`（画面なし・単体テスト付き）、画面は `js/calcview.js`、出典の一覧は `js/sources.js`（調査 `cocomi-3d-note-knowledge` の S01〜）
 - 仕様書（spec.md / spec.json）は schema 4（台帳: `status` / `essentials` / `parts` / `joints` / `look` / `next` / `open` / `decisions` を追加。答えていない古い質問は出さない）。schema 3 の説明（合格条件 `brief`・寸法の `source`/`flex`・`checks`・`trials`・`comparison`・`designer_checklist`・`unanswered` を追加。2までの項目はそのまま。`dimensions[].priority` は must/ai に加えて pending（まだ測ってない・未回答）が入ることがある）。schema 2 の説明: 1の項目はそのまま、`calculations` / `materials_reference` / `references` / 注意の `basis`（出典あり・推測・経験則）などを足しただけ
@@ -82,6 +92,7 @@ NODE_PATH=<node_modules> BASE=... node tests/e2e/upgrade-e2e.js   # 古い形（
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v3-e2e.js [スクショ先]   # v0.3.0: 合格条件〜試作記録〜号ごとのZIP・古い形(schema 2)の移行
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v41-e2e.js [スクショ先]   # v0.4.1: はじめの画面・音・スキップ
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v5-e2e.js [スクショ先]    # v0.5.1: GitHub同期（にせのGitHub）: つなぐ・合わせる・お届け・ぶつかり・合鍵を消す
+NODE_PATH=<node_modules> BASE=... node tests/e2e/v6-e2e.js [スクショ先]    # v0.6.0: 向き・真似・つくり方・質感・ピン／まる／しかく（PC幅とスマホ幅390）
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v4-e2e.js [スクショ先]   # v0.4.0: 台帳（いちらん〜取り込み文〜せってい）とスマホ幅のスクショ
 NODE_PATH=<node_modules> BASE=... node tests/e2e/shots-e2e.js <出力先>   # スマホ幅390・PC幅1280のスクショと横あふれ確認
 ```

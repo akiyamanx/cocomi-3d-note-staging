@@ -77,6 +77,74 @@
     return box;
   }
 
+  // ---------- v0.6.0: ピンと枠（しるし）。必ずズレNGは「ぬりつぶし＋実線」、AIおまかせは「点線のふちだけ」 ----------
+  var MARK_HEX = { pink: '#ec4899', orange: '#f97316', yellow: '#eab308', green: '#16a34a', sky: '#0ea5e9', purple: '#9333ea', white: '#ffffff', black: '#111111' };
+  function markColor(m) { return MARK_HEX[m.color] || (m.priority === 'ai' ? MARK_HEX.sky : MARK_HEX.pink); }
+  function markCaption(m, i) { return M.markLetter(i) + (m.label ? ' ' + m.label : '') + (m.priority === 'ai' ? '（おまかせ）' : '（ズレNG）'); }
+  // しるしの当たり判定に使う「中心」と「ハンドルの位置」（写真の画素）
+  function markHandle(m) {
+    if (m.shape === 'circle') return { x: m.x + m.r, y: m.y };
+    if (m.shape === 'rect') return { x: m.x + m.w, y: m.y + m.h };
+    return null;
+  }
+  function drawMark(ctx, photo, m, index, opts) {
+    opts = opts || {};
+    var s = baseSize(photo) * (opts.scaleFix || 1);
+    var color = markColor(m), must = m.priority !== 'ai';
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    var lw = must ? s * 1.5 : s;
+    function path() {
+      ctx.beginPath();
+      if (m.shape === 'circle') ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      else if (m.shape === 'rect') ctx.rect(m.x, m.y, m.w, m.h);
+      else ctx.arc(m.x, m.y, s * 3.4, 0, Math.PI * 2);
+    }
+    if (m.shape !== 'point' && must) { path(); ctx.fillStyle = hexA(color, 0.2); ctx.fill(); }
+    // 白いふち → 色の線
+    path(); ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = lw + s * 1.6; ctx.stroke();
+    path(); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(must ? [] : [s * 3, s * 2]); ctx.stroke();
+    ctx.setLineDash([]);
+    // 中心
+    if (m.shape === 'point' || m.shape === 'circle') {
+      var cr = m.shape === 'point' ? s * 1.4 : s * 0.9;
+      ctx.beginPath(); ctx.arc(m.x, m.y, cr, 0, Math.PI * 2);
+      if (must) { ctx.fillStyle = color; ctx.fill(); } else { ctx.strokeStyle = color; ctx.lineWidth = s * 0.7; ctx.stroke(); }
+      if (m.shape === 'point') {
+        ctx.beginPath(); ctx.moveTo(m.x - s * 6, m.y); ctx.lineTo(m.x - s * 4, m.y); ctx.moveTo(m.x + s * 4, m.y); ctx.lineTo(m.x + s * 6, m.y);
+        ctx.moveTo(m.x, m.y - s * 6); ctx.lineTo(m.x, m.y - s * 4); ctx.moveTo(m.x, m.y + s * 4); ctx.lineTo(m.x, m.y + s * 6);
+        ctx.strokeStyle = color; ctx.lineWidth = s * 0.8; ctx.stroke();
+      }
+    }
+    // ふだ（A 目（ズレNG））
+    var text = markCaption(m, index);
+    var fs = Math.round(s * 5.6);
+    ctx.font = '700 ' + fs + 'px system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif';
+    var tw = ctx.measureText(text).width, pad = fs * 0.35;
+    var ax = m.shape === 'rect' ? m.x : m.x, ay = m.shape === 'circle' ? m.y - m.r : (m.shape === 'rect' ? m.y : m.y - s * 6);
+    var bx = Math.max(0, Math.min(photo.width - tw - pad * 2, ax - (m.shape === 'rect' ? 0 : (tw + pad * 2) / 2)));
+    var by = Math.max(0, ay - fs - pad * 2 - s);
+    var box = { x: bx, y: by, w: tw + pad * 2, h: fs + pad * 2 };
+    ctx.fillStyle = must ? color : 'rgba(255,255,255,.93)';
+    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * 0.5);
+    roundRect(ctx, box.x, box.y, box.w, box.h, fs * 0.3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = must ? (m.color === 'white' || m.color === 'yellow' ? '#111' : '#fff') : color;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, box.x + pad, box.y + box.h / 2 + fs * 0.04);
+    if (opts.handles) {
+      var hp = markHandle(m);
+      ctx.beginPath(); ctx.arc(m.x, m.y, s * 3.2, 0, Math.PI * 2); ctx.fillStyle = 'rgba(245,158,11,.3)'; ctx.fill();
+      ctx.lineWidth = Math.max(1, s * 0.6); ctx.strokeStyle = COLORS.sel; ctx.setLineDash([]); ctx.stroke();
+      if (hp) { ctx.beginPath(); ctx.arc(hp.x, hp.y, s * 3.4, 0, Math.PI * 2); ctx.fillStyle = 'rgba(245,158,11,.55)'; ctx.fill(); ctx.stroke(); }
+    }
+    ctx.restore();
+    return box;
+  }
+  function hexA(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -94,10 +162,12 @@
     var ctx = c.getContext('2d');
     ctx.drawImage(img, 0, 0, photo.width, photo.height);
     (photo.dims || []).forEach(function (d) { drawDim(ctx, photo, d); });
+    var mk = M.photoExtras(photo).marks;
+    if (mk) mk.forEach(function (m, i) { drawMark(ctx, photo, m, i); });
     return new Promise(function (resolve, reject) {
       c.toBlob(function (b) { if (b) resolve(b); else reject(new Error('画像を作れませんでした')); }, 'image/png');
     });
   }
 
-  root.C3DDraw = { drawDim: drawDim, renderAnnotated: renderAnnotated, labelText: labelText, baseSize: baseSize, COLORS: COLORS };
+  root.C3DDraw = { drawMark: drawMark, markColor: markColor, markHandle: markHandle, markCaption: markCaption, MARK_HEX: MARK_HEX, drawDim: drawDim, renderAnnotated: renderAnnotated, labelText: labelText, baseSize: baseSize, COLORS: COLORS };
 })(window);

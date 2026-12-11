@@ -274,6 +274,8 @@
       lc.appendChild(el('p', 'hint', '空のところは「未回答」です。おまかせにしたい所だけ「おまかせにする所」に書いてね。'));
       host.appendChild(lc);
     }
+    // v0.6.0: つくり方・質感のチップ（アート・キャラもの向け。ふだんは閉じている）
+    if (root.C3DArtView) host.appendChild(root.C3DArtView.lookArtSection(api, n));
   }
   function jointCard(api, n, j) {
     var c = el('div', 'card joint' + (j.flex === 'ask' ? ' ask' : (j.flex === 'fixed' ? '' : ' pend')));

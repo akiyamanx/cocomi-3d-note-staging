@@ -389,11 +389,34 @@
         return { name: j.name, kind: j.kind, kind_label: LG.jointKindLabel(j.kind), a: { name: j.aName, mm: j.aMm, source: j.aSource }, b: { name: j.bName, mm: j.bMm, source: j.bSource },
           gap_mm: g.g, gap_target_mm: { min: j.gapMin, max: j.gapMax }, gap_judge: g.judge, gap_judge_text: g.text, flex: j.flex, flex_label: M.flexLabel(j.flex), memo: j.memo };
       }),
-      look: n.lookOn ? n.look : null,
+      look: (n.lookOn || LG.lookHasArt(n.look)) ? n.look : null,   // v0.6.0: つくり方 build_mode・質感 surface_texture は look.buildMode / look.surfaceTexture（選んだときだけ）
+      look_art: (function () { var a = M.lookArt(n.look), o = { text_on: !!n.lookOn }; if (a.buildMode) { o.build_mode = a.buildMode; o.build_mode_label = M.buildModeLabel(a.buildMode); } if (a.surfaceTexture) { o.surface_texture = a.surfaceTexture; o.surface_texture_label = M.surfaceLabel(a.surfaceTexture); } return o.build_mode || o.surface_texture ? o : null; })(),
       next: n.next.filter(function (x) { return !x.done && x.text; }).map(function (x) { return { who: x.who, who_label: LG.whoLabel(x.who), text: x.text }; }),
       open: n.open.filter(function (x) { return !x.done && x.text; }).map(function (x) { return x.text; }),
       decisions: LG.sortedDecisions(n).reverse().map(function (d) { return { at: d.at, who: d.who, who_label: LG.whoLabel(d.who, d.whoName), kind: d.kind, kind_label: LG.kindLabel(d.kind), text: d.text, why: d.why, voided: d.voided, void_why: d.voidWhy }; })
     };
+  }
+
+  // v0.6.0: 写真の向き・真似したい所・ピンと枠。あるものだけ出す（ない写真には何も足さない）。
+  // しるしの座標は寸法と同じ「写真の画素」。point/circle の x,y は中心、rect の x,y は左上（w,h は大きさ）。x_rel,y_rel は 0〜1 の割合。
+  function photoArtJson(p) {
+    var x = M.photoExtras(p), o = {};
+    if (x.view) { o.view = x.view; o.view_text = M.viewLabel(x.view); }
+    if (x.borrow) { o.borrow = x.borrow; o.borrow_text = x.borrow.map(M.borrowLabel); }
+    if (x.marks) {
+      var W = p.width || 0, H = p.height || 0;
+      o.marks = x.marks.map(function (m, i) {
+        var r = { letter: M.markLetter(i), id: m.id, shape: m.shape, shape_text: M.markShapeLabel(m.shape), x: m.x, y: m.y };
+        if (m.shape === 'circle') r.r = m.r;
+        if (m.shape === 'rect') { r.w = m.w; r.h = m.h; }
+        if (W > 0 && H > 0) { r.x_rel = Math.round(m.x / W * 10000) / 10000; r.y_rel = Math.round(m.y / H * 10000) / 10000; }
+        r.label = m.label; r.priority = m.priority; r.priority_text = M.markPriorityLabel(m.priority);
+        if (m.color) r.color = m.color;
+        if (m.memo) r.memo = m.memo;
+        return r;
+      });
+    }
+    return o;
   }
 
   function buildJson(note, opts) {
@@ -451,7 +474,7 @@
       designer_checklist: designerChecklist(note),
       unanswered: unansweredList(note),
       status: lj.status, essentials: lj.essentials, parts: lj.parts, curve_note: lj.curve_note, no_joints: lj.no_joints, joints: lj.joints,
-      look: lj.look, next: lj.next, open: lj.open, decisions: lj.decisions,
+      look: lj.look, look_art: lj.look_art || undefined, next: lj.next, open: lj.open, decisions: lj.decisions,
       notices: { interference_is_not_strength: CAUTION_NOT_STRENGTH, calculation_is_not_proof: CAUTION_CALC_ONLY },
       print: {
         printer: 'Bambu Lab P2S',
@@ -468,9 +491,9 @@
       requests: requests(note),
       ai_items: aiItems(note),
       photos: photoFiles(note).map(function (f) {
-        return { index: f.index, file: f.file, annotated_file: f.annotated, label: f.photo.label, label_text: M.photoLabel(f.photo.label),
+        return Object.assign({ index: f.index, file: f.file, annotated_file: f.annotated, label: f.photo.label, label_text: M.photoLabel(f.photo.label),
           caption: f.photo.caption || '', width: f.photo.width, height: f.photo.height,
-          dims: (f.photo.dims || []).map(function (d) { return d.no; }).sort(function (a, b) { return a - b; }) };
+          dims: (f.photo.dims || []).map(function (d) { return d.no; }).sort(function (a, b) { return a - b; }) }, photoArtJson(f.photo));
       }),
       future: { prints: [], revisions: note.revisions || [] }   // 古い版との互換のために残す。試作記録は trials に入っています
     };
@@ -526,7 +549,8 @@
     if (json.look) {
       L.push('');
       L.push('### 見た目を大事にするところ');
-      [['mood', '雰囲気'], ['refs', '参考の絵'], ['place', '置き場所・見る向き'], ['size', '大きさ'], ['keep', 'ゆずれない所'], ['free', 'おまかせにする所']].forEach(function (k) { L.push('- ' + k[1] + ': ' + (json.look[k[0]] ? line(json.look[k[0]]) : '未回答')); });
+      if (!json.look_art || json.look_art.text_on) [['mood', '雰囲気'], ['refs', '参考の絵'], ['place', '置き場所・見る向き'], ['size', '大きさ'], ['keep', 'ゆずれない所'], ['free', 'おまかせにする所']].forEach(function (k) { L.push('- ' + k[1] + ': ' + (json.look[k[0]] ? line(json.look[k[0]]) : '未回答')); });
+      if (json.look_art) { if (json.look_art.build_mode) L.push('- つくり方: ' + json.look_art.build_mode_label); if (json.look_art.surface_texture) L.push('- 表面の質感: ' + json.look_art.surface_texture_label); }
     }
     if (json.answers && Object.keys(json.answers).length) { L.push(''); L.push('### 古い版の質問の答え（答えたものだけ）'); }
     A('what', '部品'); A('needPart', '本当に要る？'); A('attach', '付ける相手'); A('fix', '留め方'); A('screw', 'ネジ'); A('screwHole', 'ネジの効かせ方');
@@ -674,7 +698,12 @@
     if (!json.photos.length) L.push('（写真なし）');
     json.photos.forEach(function (p) {
       L.push('- ' + p.file + '（' + p.label_text + (p.caption ? '・' + line(p.caption) : '') + '）→ 矢印入り: ' + p.annotated_file +
-        (p.dims.length ? ' / この写真の寸法: ' + p.dims.map(M.circled).join('') : ''));
+        (p.dims.length ? ' / この写真の寸法: ' + p.dims.map(M.circled).join('') : '') +
+        (p.view ? ' / 向き: ' + p.view_text : '') + (p.borrow ? ' / 真似したい所: ' + p.borrow_text.join('・') : ''));
+      (p.marks || []).forEach(function (m) {
+        var pos = m.shape === 'rect' ? '左上(' + m.x + ',' + m.y + ')px 大きさ ' + m.w + '×' + m.h + 'px' : '中心(' + m.x + ',' + m.y + ')px' + (m.shape === 'circle' ? ' 半径 ' + m.r + 'px' : '');
+        L.push('  - ' + m.letter + ' ' + m.shape_text + '［' + m.priority_text + '］' + (m.label ? '「' + line(m.label) + '」' : '') + ' ' + pos + (m.memo ? '（' + line(m.memo) + '）' : ''));
+      });
     });
     L.push('');
     L.push('');

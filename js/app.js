@@ -3,7 +3,7 @@
 'use strict';
 (function () {
   var P = window.C3DProfile, M = window.C3DModel, W = window.C3DWizard, S = window.C3DSpec;
-  var Z = window.C3DZipper, DB = window.C3DDB, DR = window.C3DDraw, ED = window.C3DEditor;
+  var Z = window.C3DZipper, DB = window.C3DDB, DR = window.C3DDraw, ED = window.C3DEditor, ART = window.C3DArtView;
   var C = window.C3DCalc, CV = window.C3DCalcView, T = window.C3DTrial, GV = window.C3DGoalView, TV = window.C3DTrialView;
   var L = window.C3DLedger, LV = window.C3DLedgerView;
   var TABS = ['top', 'log', 'goal', 'parts', 'dims', 'checks', 'trial', 'compare', 'calc', 'gallery', 'spec', 'aoi'];
@@ -31,7 +31,7 @@
     note: function () { return st.note; }, touch: function () { touch(); }, flush: function () { return flush(); }, toast: function (m) { toast(m); },
     goTab: function (t) { goTab(t); }, importImage: function (f) { return importFile(f); },
     photoUrl: function (id) { return photoUrl(id); },
-    openEditor: function (p) { openEditor(p); },
+    openEditor: function (p, d, o) { openEditor(p, d, o); },
     openPrint: function (no) { TV.select(no); goTab('trial'); },
     addNotePhotos: function (files) { addPhotos(files, function () { setTab(st.tab); }); },
     replaceNote: function (obj) { var n = M.migrateNote(obj); n.updatedAt = new Date().toISOString(); st.note = n; return DB.putNote(n).then(function () { refreshHead(); }); },
@@ -240,6 +240,7 @@
       body.appendChild(sel);
       var nos = (p.dims || []).map(function (d) { return d.no; }).sort(function (a, b) { return a - b; });
       body.appendChild(el('div', 'pc-dims', nos.length ? '寸法: ' + nos.map(M.circled).join('') : '寸法: まだなし'));
+      body.appendChild(ART.photoSection(api, p, i, function (ph) { openEditor(ph, null, { mode: 'pin' }); }));   // v0.6.0: ふだんは閉じている
       var row = el('div', 'row');
       var be = el('button', 'btn primary', '✏ 寸法を書く'); be.type = 'button';
       be.setAttribute('aria-label', (i + 1) + '枚目の写真に寸法を書く');
@@ -298,18 +299,22 @@
   }
 
   // ---------- 書き込み画面 ----------
-  function openEditor(photo, dimToEdit) {
+  function openEditor(photo, dimToEdit, eopts) {
+    eopts = eopts || {};
     photoImg(photo).then(function (r) {
       showScreen('screenEditor');
       var sel = $('edLabel'); sel.textContent = '';
       M.PHOTO_LABELS.forEach(function (o) { var op = el('option', null, '写真の種類: ' + o[1]); op.value = o[0]; sel.appendChild(op); });
       sel.value = photo.label;
       sel.onchange = function () { photo.label = sel.value; touch(); };
-      ED.open({ note: st.note, photo: photo, img: r.img, onChange: touch, onEdit: function (d, isNew) { openSheet(d, isNew, photo); } });
+      ED.open({ note: st.note, photo: photo, img: r.img, onChange: touch, onEdit: function (d, isNew) { openSheet(d, isNew, photo); },
+        onMarkSelect: function (m, live) { ART.showMark(api, photo, m, live); },
+        onMarkChange: function (kind) { if (kind === 'limit') toast('ピン・枠は 1枚の写真に ' + M.MAX_MARKS + '個までです'); else touch(); } });
+      if (eopts.mode === 'pin') ED.setMode('pin');
       if (dimToEdit) { var s = ED.state(); s.selected = dimToEdit.id; ED.redraw(); openSheet(dimToEdit, false, photo); }
     }).catch(function (e) { toast(e.message || String(e)); });
   }
-  function closeEditor() { closeSheet(); ED.close(); flush(); setTab('dims'); showScreen('screenNote'); }
+  function closeEditor() { closeSheet(); ART.hidePanel(); ED.close(); flush(); setTab('dims'); showScreen('screenNote'); }
 
   // ---------- 寸法シート ----------
   function fillSheetOptions() {
@@ -649,6 +654,8 @@
     on('edBack', 'click', closeEditor);
     on('edModeDraw', 'click', function () { ED.setMode('draw'); });
     on('edModePan', 'click', function () { ED.setMode('pan'); });
+    on('edModePin', 'click', function () { ED.setMode('pin'); });
+    ['point', 'circle', 'rect'].forEach(function (k) { on('edShape_' + k, 'click', function () { ED.setPinShape(k); }); });
     on('edZoomIn', 'click', function () { ED.zoomBy(1.4); });
     on('edZoomOut', 'click', function () { ED.zoomBy(1 / 1.4); });
     on('edFit', 'click', function () { ED.fitView(); });

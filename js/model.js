@@ -299,6 +299,124 @@
     return list;
   }
 
+  // ---------- v0.6.0: 写真の向き・真似したい所・ピンと枠（すべて任意。なければ何も足さない） ----------
+  // 古い schema 4 のノート（これらの欄がないもの）はそのまま読める・保存できる。欄は「選んだときだけ」できる。
+  var PHOTO_VIEWS = [['front', '正面'], ['back', 'うしろ'], ['left', '左'], ['right', '右'], ['top', '上'], ['bottom', '下'], ['iso', 'ななめ'], ['concept', 'イメージ画']];
+  var BORROWS = [['silhouette', '形・シルエット'], ['texture', '質感・表面'], ['color', '色・配色'], ['gimmick', 'しかけ・構造']];
+  var BUILD_MODES = [['single', '1色で作る'], ['ams_color', 'AMSで色分け'], ['no_ams_snap', 'AMSなし（色ごとに分けてはめ合わせる）'],
+    ['led_translucent', 'LEDで光らせる（半透明）'], ['layered_art', '重ねて絵のように（レイヤー）'], ['print_flat', '平らに印刷（板・レリーフ）']];
+  var SURFACES = [['smooth', 'なめらか'], ['knit', 'ニット・あみあみ'], ['fur_feather', '毛・羽根'], ['wood_stone', '木・石']];
+  var MARK_SHAPES = [['point', 'ピン（点）'], ['circle', 'まる'], ['rect', 'しかく']];
+  var MARK_PRIORITIES = [['must', '絶対ズレNG'], ['ai', 'AIおまかせ']];
+  // 色は名前だけ保存（画面の色コードは draw.js が持つ。外から来た色の文字を画面に入れない）
+  var MARK_COLORS = [['pink', 'ピンク'], ['orange', 'オレンジ'], ['yellow', '黄'], ['green', '緑'], ['sky', '水色'], ['purple', '紫'], ['white', '白'], ['black', '黒']];
+  var MAX_MARKS = 26;      // 1枚の写真のしるし（ピン・枠）の数。A〜Z の文字で呼ぶ
+  var MAX_MARK_LABEL = 40, MAX_MARK_MEMO = 300;
+  function viewLabel(v) { return lookup(PHOTO_VIEWS, v); }
+  function borrowLabel(v) { return lookup(BORROWS, v); }
+  function buildModeLabel(v) { return lookup(BUILD_MODES, v); }
+  function surfaceLabel(v) { return lookup(SURFACES, v); }
+  function markShapeLabel(v) { return lookup(MARK_SHAPES, v) || ''; }
+  function markPriorityLabel(v) { return lookup(MARK_PRIORITIES, v) || ''; }
+  function markLetter(i) { return String.fromCharCode(65 + (Math.max(0, Math.floor(i)) % 26)); }
+  function strictNum(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (typeof v === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(v)) return Number(v);
+    return null;
+  }
+  function plainText(v, max) { return String(v == null || typeof v === 'object' ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\r\n]+/g, ' ').slice(0, max); }
+  function round2(x) { return Math.round(x * 100) / 100; }
+  // しるし1つを安全な形にする。形が読めなければ null（捨てる）。w,h は写真の画素（0 のときは上限だけで見る）
+  function normalizeMark(raw, w, h) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    var shape = oneOf(raw.shape, MARK_SHAPES, '');
+    if (!shape) return null;
+    var W = w > 0 ? w : 100000, H = h > 0 ? h : 100000;
+    var x = strictNum(raw.x), y = strictNum(raw.y);
+    if (x === null || y === null) return null;
+    var m = { id: typeof raw.id === 'string' && /^[\w-]{1,80}$/.test(raw.id) ? raw.id : uid('mark'), shape: shape, x: 0, y: 0 };
+    var base = Math.min(W, H);
+    if (shape === 'circle') {
+      var r = strictNum(raw.r);
+      if (r === null || r <= 0) r = Math.max(8, base * 0.06);
+      r = Math.min(r, Math.max(W, H));
+      m.r = round2(r);
+    } else if (shape === 'rect') {
+      var rw = strictNum(raw.w), rh = strictNum(raw.h);
+      if (rw === null || rw <= 0) rw = Math.max(16, base * 0.14);
+      if (rh === null || rh <= 0) rh = Math.max(16, base * 0.14);
+      m.w = round2(Math.min(rw, W)); m.h = round2(Math.min(rh, H));
+    }
+    m.x = round2(Math.max(0, Math.min(W - (shape === 'rect' ? m.w : 0), x)));
+    m.y = round2(Math.max(0, Math.min(H - (shape === 'rect' ? m.h : 0), y)));
+    m.label = plainText(raw.label, MAX_MARK_LABEL);
+    var color = oneOf(raw.color, MARK_COLORS, '');
+    if (color) m.color = color;
+    m.priority = raw.priority === 'ai' ? 'ai' : 'must';
+    var memo = plainText(raw.memo, MAX_MARK_MEMO);
+    if (memo) m.memo = memo;
+    return m;
+  }
+  function normalizeMarks(list, w, h) {
+    var out = [], seen = {};
+    (Array.isArray(list) ? list : []).slice(0, MAX_MARKS * 2).forEach(function (raw) {
+      if (out.length >= MAX_MARKS) return;
+      var m = normalizeMark(raw, w, h);
+      if (!m) return;
+      while (seen[m.id]) m.id = uid('mark');
+      seen[m.id] = 1; out.push(m);
+    });
+    return out;
+  }
+  function normalizeBorrow(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).slice(0, 20).forEach(function (v) { if (oneOf(v, BORROWS, '') && out.indexOf(v) < 0) out.push(v); });
+    return BORROWS.map(function (b) { return b[0]; }).filter(function (k) { return out.indexOf(k) >= 0; });   // いつも同じ並び
+  }
+  // 写真の「向き・真似したい所・しるし」だけを安全な形で返す（写真は変えない）。ないものはキーごと出さない。
+  function photoExtras(p) {
+    var o = {};
+    if (!p || typeof p !== 'object') return o;
+    var v = oneOf(p.view, PHOTO_VIEWS, '');
+    if (v) o.view = v;
+    var b = normalizeBorrow(p.borrow);
+    if (b.length) o.borrow = b;
+    var mk = normalizeMarks(p.marks, num(p.width, 0), num(p.height, 0));
+    if (mk.length) o.marks = mk;
+    return o;
+  }
+  // 写真に直接そろえて書く（足す・直すだけ。ない欄は作らない・空になった欄は消す）
+  function applyPhotoExtras(p) {
+    var o = photoExtras(p);
+    ['view', 'borrow', 'marks'].forEach(function (k) { if (o[k] === undefined) delete p[k]; else p[k] = o[k]; });
+    return p;
+  }
+  function addMark(photo, shape, x, y, extra) {
+    if (!Array.isArray(photo.marks)) photo.marks = [];
+    if (photo.marks.length >= MAX_MARKS) return null;
+    var raw = Object.assign({ shape: shape, x: x, y: y }, extra || {});
+    var m = normalizeMark(raw, photo.width, photo.height);
+    if (!m) return null;
+    photo.marks.push(m);
+    return m;
+  }
+  function removeMark(photo, id) {
+    if (!Array.isArray(photo.marks)) return false;
+    var n = photo.marks.length;
+    photo.marks = photo.marks.filter(function (m) { return m.id !== id; });
+    if (!photo.marks.length) delete photo.marks;
+    return !photo.marks || photo.marks.length !== n;
+  }
+  // 見た目の「つくり方」「質感」。欄がなければキーを作らない
+  function lookArt(look) {
+    var o = {};
+    if (!look || typeof look !== 'object') return o;
+    var b = oneOf(look.buildMode, BUILD_MODES, ''), t = oneOf(look.surfaceTexture, SURFACES, '');
+    if (b) o.buildMode = b;
+    if (t) o.surfaceTexture = t;
+    return o;
+  }
+
   // 読み込んだデータ（バックアップ）を安全な形に直す。おかしいときは例外。
   function normalizeNote(raw) {
     if (!raw || typeof raw !== 'object') throw new Error('ノートの形が正しくありません');
@@ -338,6 +456,7 @@
           memo: clampStr(d.memo, 500)
         };
       });
+      applyPhotoExtras(Object.assign(ph, { view: p.view, borrow: p.borrow, marks: p.marks }));   // v0.6.0: 向き・真似したい所・しるし（おかしいものは捨てる）
       return ph;
     });
     n.dimSeq = Math.max(maxNo, Math.floor(num(raw.dimSeq, 0)));
@@ -371,6 +490,7 @@
     if (!n || typeof n !== 'object') return n;
     if (C) n.calc = C.sanitizeCalc(n.calc);
     (n.photos || []).forEach(function (p) {
+      if (p && typeof p === 'object' && (p.view !== undefined || p.borrow !== undefined || p.marks !== undefined)) applyPhotoExtras(p);   // v0.6.0: ない欄は作らない
       (p.dims || []).forEach(function (d) {
         if (d.reason === undefined) d.reason = '';
         if (d.spread === undefined) d.spread = null;
@@ -397,6 +517,9 @@
     photoLabel: photoLabel, photoLabelShort: photoLabelShort, dimKindLabel: dimKindLabel, toolLabel: toolLabel, reasonLabel: reasonLabel,
     uid: uid, circled: circled, newNote: newNote, newPhoto: newPhoto, newDim: newDim,
     allDims: allDims, findDimByNo: findDimByNo, formatMm: formatMm, parseMm: parseMm,
+    PHOTO_VIEWS: PHOTO_VIEWS, BORROWS: BORROWS, BUILD_MODES: BUILD_MODES, SURFACES: SURFACES, MARK_SHAPES: MARK_SHAPES, MARK_PRIORITIES: MARK_PRIORITIES, MARK_COLORS: MARK_COLORS,
+    MAX_MARKS: MAX_MARKS, viewLabel: viewLabel, borrowLabel: borrowLabel, buildModeLabel: buildModeLabel, surfaceLabel: surfaceLabel, markShapeLabel: markShapeLabel, markPriorityLabel: markPriorityLabel, markLetter: markLetter,
+    normalizeMark: normalizeMark, normalizeMarks: normalizeMarks, normalizeBorrow: normalizeBorrow, photoExtras: photoExtras, applyPhotoExtras: applyPhotoExtras, addMark: addMark, removeMark: removeMark, lookArt: lookArt,
     normalizeNote: normalizeNote, migrateNote: migrateNote, setLedgerMigrate: setLedgerMigrate
   };
 });
