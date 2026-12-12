@@ -107,7 +107,10 @@
     if (!connected()) { if (!quiet) toast('先に合鍵を入れてね'); return Promise.resolve(null); }
     return lock(function () {
       setStatus(upload ? 'GitHubに保存しています…' : 'GitHubから読み込んでいます…');
+      var up = null;
       return flushApp().then(function () {
+        return upload ? uploadModels().then(function (u) { up = u; }) : null;
+      }).then(function () {
         return S.syncData(client(), localData, jGet(K.bases, {}), { upload: upload, message: '台帳を保存（' + P.appName + ' ' + P.version + '）' });
       }).then(function (r) {
         st.remoteCopies = (r.data.conflict_copies || []).length;
@@ -123,6 +126,8 @@
           parts.push(upload ? (r.wrote ? 'GitHubに保存しました' : 'GitHubと同じでした（保存することはありませんでした）') : 'GitHubから読み込みました');
           if (changed) parts.push('この端末で ' + changed + '件 入れかわり');
           if (r.conflicts.length) parts.push('⚠ ほかの端末の変更とぶつかった件が ' + r.conflicts.length + '件（新しい方を使い、古い方は「ぶつかった時の控え」に残しました）');
+          if (up && up.changed.length) parts.push('3Dモデル ' + up.changed.length + '件をGitHubに送りました');
+          if (up && up.errors.length) parts.push('⚠ ' + up.errors[0] + (up.errors.length > 1 ? '（ほか' + (up.errors.length - 1) + '件）' : ''));
           if (r.tries > 1) parts.push('（先に保存されていたので、読み直して合わせました）');
           saveLast(true, parts.join('・'), { notes: r.data.notes.length });
           if (!quiet || changed || r.conflicts.length) toast(parts[0] + (changed ? '（' + changed + '件 入れかわり）' : ''));
@@ -135,6 +140,32 @@
       if (!quiet) toast(e && e.message || String(e));
       return null;
     });
+  }
+  // v0.7.0: まだ置き場にない3Dモデルを先に送る。送れた分だけ repoPath を書く（失敗した分は書かない＝この端末に残る）
+  function uploadModels() {
+    var M3 = window.C3DModel3D; if (!M3 || !DB.getModelBlob) return Promise.resolve(null);
+    return DB.listNotes().then(function (notes) {
+      if (!notes.some(function (n) { return M3.models(n).some(function (m) { return !m.repoPath; }); })) return null;
+      setStatus('3Dモデルを GitHub に送っています…');
+      var getBytes = function (key) { return DB.getModelBlob(key).then(function (b) { return b ? b.arrayBuffer().then(function (x) { return new Uint8Array(x); }) : null; }); };
+      return M3.uploadPending(client(), notes, getBytes, { app: P.appName + ' ' + P.version }).then(function (res) {
+        if (!res.changed.length) return res;
+        var now = new Date().toISOString(), seq = Promise.resolve(), cur = window.C3DApp && window.C3DApp.current();
+        function setPath(n, ch) { M3.models(n).forEach(function (m) { if (m.id === ch.modelId) m.repoPath = ch.repoPath; }); }
+        internal++;
+        notes.forEach(function (n) {
+          var chs = res.changed.filter(function (ch) { return ch.noteId === n.id; }); if (!chs.length) return;
+          chs.forEach(function (ch) { setPath(n, ch); }); n.updatedAt = now;
+          if (cur && cur.id === n.id) { chs.forEach(function (ch) { setPath(cur, ch); }); cur.updatedAt = now; }   // 開いている件にも書く（次の保存で消えないように）
+          seq = seq.then(function () { return DB.putNote(n); });
+        });
+        return seq.then(function () { internal--; return res; }, function (e) { internal--; throw e; });
+      });
+    });
+  }
+  function fetchRepoBinary(path, kind) {
+    if (!connected()) return Promise.reject(new Error('先に「せってい」でGitHubにつないでね'));
+    return window.C3DModel3D.fetchBinary(client(), path, kind);
   }
   function push(quiet) { return run(true, quiet); }
   function pull(quiet) { return run(false, quiet); }
@@ -398,5 +429,5 @@
       if (connected() && autoOn() && Date.now() - st.lastPullAt > 60000) pull(true);
     });
   }
-  window.C3DSyncView = { init: init, renderSettings: renderSettings, renderInbox: renderInbox, push: push, pull: pull, connected: connected, _keys: K };
+  window.C3DSyncView = { init: init, fetchRepoBinary: fetchRepoBinary, renderSettings: renderSettings, renderInbox: renderInbox, push: push, pull: pull, connected: connected, _keys: K };
 })();

@@ -63,7 +63,7 @@ async function run(browser, label, vp) {
   page.on('dialog', (d) => d.accept());
   await page.setViewport(vp);
   await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
-  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.6.2-stg'), '画面の版が v0.6.2-stg');
+  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.7.0-stg'), '画面の版が v0.7.0-stg');
 
   // 1) ふつうの件: 新しい欄は閉じていて、ふだんの画面は今まで通り
   await page.type('#newNoteName', 'たぬきの置物（例）');

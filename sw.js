@@ -1,8 +1,8 @@
-// COCOMI3D設計ノート（お試し）のサービスワーカー v0.6.2-stg
+// COCOMI3D設計ノート（お試し）のサービスワーカー v0.7.0-stg
 // 本番(/cocomi-3d-note/)・ほかの COCOMI アプリと同じオリジンなので、キャッシュ名は c3dnote-(stg-) で始まるものだけ扱う。
 // 扱うのはこのフォルダ（登録 scope）の中の、同じオリジンの GET だけ。画面はネット優先、届かないときだけ控えを使う。保存データ(IndexedDB)には触らない。
 const IS_STAGING = /^\/cocomi-3d-note-staging(\/|$)/.test((self.location && self.location.pathname) || '');
-const VERSION = 'v0.6.2';
+const VERSION = 'v0.7.0';
 const CACHE_NAME = IS_STAGING ? 'c3dnote-stg-' + VERSION + '-stg' : 'c3dnote-' + VERSION;
 const SCOPE_URL = new URL(self.registration ? self.registration.scope : './', self.location.href);
 function ownCache(name) {
@@ -12,8 +12,9 @@ function ownCache(name) {
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './opening.css', './opening.js', './opening-scene.js', './opening-audio.js',
-  './js/profile.js', './js/boot.js', './js/sources.js', './js/calc.js', './js/model.js', './js/trial.js', './js/wizard.js', './js/ledger.js', './js/spec.js', './js/zipper.js',
-  './js/db.js', './js/draw.js', './js/editor.js', './js/calcview.js', './js/goalview.js', './js/trialview.js', './js/ledgerview.js', './js/artview.js', './js/ghsync.js', './js/syncview.js', './js/app.js', './vendor/jszip.min.js',
+  './js/profile.js', './js/boot.js', './js/sources.js', './js/calc.js', './js/model3d.js', './js/model.js', './js/trial.js', './js/wizard.js', './js/ledger.js', './js/spec.js', './js/zipper.js',
+  './js/db.js', './js/draw.js', './js/editor.js', './js/calcview.js', './js/goalview.js', './js/trialview.js', './js/ledgerview.js', './js/artview.js', './js/ghsync.js', './js/syncview.js', './js/model3dview.js', './js/app.js', './vendor/jszip.min.js',
+  './js/viewer3d.js', './vendor/three/three-viewer.min.js',   // v0.7.0: 3Dビューアー（開いたときだけ読むが、ネットがなくても使えるように控えておく）
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'
 ];
 

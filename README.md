@@ -106,6 +106,7 @@ NODE_PATH=<node_modules> BASE=... node tests/e2e/upgrade-e2e.js   # 古い形（
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v3-e2e.js [スクショ先]   # v0.3.0: 合格条件〜試作記録〜号ごとのZIP・古い形(schema 2)の移行
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v41-e2e.js [スクショ先]   # v0.4.1: はじめの画面・音・スキップ
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v5-e2e.js [スクショ先]    # v0.5.1: GitHub同期（にせのGitHub）: つなぐ・合わせる・お届け・ぶつかり・合鍵を消す
+NODE_PATH=<node_modules> BASE=... node tests/e2e/v7-e2e.js [スクショ先]    # v0.7.0: 3D（.stl/.glb を WebGL で）・寸法・視点・線だけ・完成イメージ/現物の写真・にせのGitHubで3Dの保存と取り出し（1MB超はBlob API）
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v62-e2e.js [スクショ先]   # v0.6.2: 矢印の端をつまむ・寸法の入力（下の小さな欄）・PC幅とスマホ幅390
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v6-e2e.js [スクショ先]    # v0.6.0: 向き・真似・つくり方・質感・ピン／まる／しかく（PC幅とスマホ幅390）
 NODE_PATH=<node_modules> BASE=... node tests/e2e/v4-e2e.js [スクショ先]   # v0.4.0: 台帳（いちらん〜取り込み文〜せってい）とスマホ幅のスクショ
@@ -113,3 +114,10 @@ NODE_PATH=<node_modules> BASE=... node tests/e2e/shots-e2e.js <出力先>   # �
 ```
 - アイコン再生成: `NODE_PATH=... node tools/make-icons.js staging|prod`
 - テスト用の手書き風画像: `python3 tools/make-sample-images.py tests/fixtures`（架空の部品・寸法は例）
+
+## v0.7.0-stg: 🧊 3D・完成イメージ・できた現物
+- 件の中のタブ「🧊 3D・完成」: ① ぐるぐる回せる3Dモデル（.glb / .stl、指1本で回す・2本指で拡大縮小と移動、正面／上から／ななめ／リセット／線だけ表示／床の目盛り、寸法の自動表示）② ✨ 完成3Dイメージ（photos[].view = "render"）③ 📷 できた現物の写真（photos[].view = "actual"）。写真はタップで拡大・ひとことメモ・削除。
+- データ: note.models3d（あるときだけの欄。schema 4 のまま）。3Dの中身は notes/data.json に入れず、端末は IndexedDB の modelBlobs（DB v2）、台帳リポは models/<noteId>/<id>-<名前>.(glb|stl)。repoPath は models/ の下だけ（.. や先頭 / は捨てる）。
+- GitHub: 「⬆️ GitHubに保存」で、まだ置き場にない3Dを先に送り（PUT contents）、送れた分だけ repoPath を書く。取り出しは Contents API、1MB超（content が空）は Git Blob API。
+- three.js r187 は vendor/three/three-viewer.min.js に必要な分だけ同梱（CDN なし・3Dの欄を開いたときだけ import()）。作り直し: tools/build-three.sh。テスト用の3Dファイル: tools/make-test-models.cjs。
+- 家族向けの手順の下書き: docs/family-guide.md（台帳リポへの反映はアキヤのOK後）。

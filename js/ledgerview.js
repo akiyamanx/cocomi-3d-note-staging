@@ -330,7 +330,7 @@
   // ---------- 写真（ぜんぶ） ----------
   function allPhotos(n) {
     var out = [];
-    (n.photos || []).forEach(function (p, i) { out.push({ id: p.id, group: 'design', label: '設計の元', caption: p.caption || M.photoLabelShort(p.label) + '（' + (i + 1) + '枚目）', at: p.addedAt, photo: p }); });
+    (n.photos || []).forEach(function (p, i) { out.push({ id: p.id, group: 'design', label: p.view === 'render' ? '✨ 完成イメージ' : (p.view === 'actual' ? '📷 できた現物' : '設計の元'), caption: p.caption || M.photoLabelShort(p.label) + '（' + (i + 1) + '枚目）', at: p.addedAt, photo: p }); });
     T.sortedPrints(n).forEach(function (pr) { pr.photos.forEach(function (ph, i) { out.push({ id: ph.id, group: 'p' + pr.no, label: '第' + pr.no + '号', caption: ph.caption || '写真 ' + (i + 1), at: ph.addedAt, print: pr }); }); });
     return out.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
   }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: https://api.github.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>COCOMI3D設計ノート 台帳（お試し）</title>
 <meta name="description" content="3Dプリンターで作りたい部品を、決めたこと・寸法・試作の記録を残す台帳。仕様書ZIPも作れる（COCOMI WORKS シリーズ）">
@@ -14,15 +14,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="3D(お試し)">
-<link rel="stylesheet" href="css/app.css?v=0.6.2-stg">
-<link rel="stylesheet" href="opening.css?v=0.6.2-stg">
-<script src="js/profile.js?v=0.6.2-stg"></script>
-<script src="opening-scene.js?v=0.6.2-stg"></script>
-<script src="opening-audio.js?v=0.6.2-stg"></script>
-<script src="opening.js?v=0.6.2-stg"></script>
+<link rel="stylesheet" href="css/app.css?v=0.7.0-stg">
+<link rel="stylesheet" href="opening.css?v=0.7.0-stg">
+<script src="js/profile.js?v=0.7.0-stg"></script>
+<script src="opening-scene.js?v=0.7.0-stg"></script>
+<script src="opening-audio.js?v=0.7.0-stg"></script>
+<script src="opening.js?v=0.7.0-stg"></script>
 </head>
 <body>
-<script src="js/boot.js?v=0.6.2-stg"></script>
+<script src="js/boot.js?v=0.7.0-stg"></script>
 <main id="app">
 
 <!-- いちらん -->
@@ -74,6 +74,7 @@
     <button type="button" role="tab" id="tab-compare" data-tab="compare" aria-controls="panelCompare"><span class="t">比べる</span></button>
     <button type="button" role="tab" id="tab-calc" data-tab="calc" aria-controls="panelCalc"><span class="t">お試し計算</span></button>
     <button type="button" role="tab" id="tab-gallery" data-tab="gallery" aria-controls="panelGallery"><span class="t">写真</span></button>
+    <button type="button" role="tab" id="tab-model3d" data-tab="model3d" aria-controls="panelModel3d"><span class="t">🧊 3D・完成</span></button>
     <button type="button" role="tab" id="tab-spec" data-tab="spec" aria-controls="panelSpec"><span class="t">仕様書</span></button>
     <button type="button" role="tab" id="tab-aoi" data-tab="aoi" aria-controls="panelAoi"><span class="t">葵とやりとり</span></button>
   </nav>
@@ -151,6 +152,10 @@
     </div>
     <p id="specStatus" class="status" role="status" aria-live="polite"></p>
     <pre id="specPreview" class="spec-preview" tabindex="0" aria-label="仕様書のプレビュー"></pre>
+  </div>
+  <div id="panelModel3d" role="tabpanel" aria-labelledby="tab-model3d" class="panel" hidden>
+    <h2 class="sec-title m3d-title">🧊 3Dモデル・完成イメージ・できた現物</h2>
+    <div id="m3dHost"></div>
   </div>
   <div id="panelGallery" role="tabpanel" aria-labelledby="tab-gallery" class="panel" hidden><div id="galHost"></div></div>
   <div id="panelAoi" role="tabpanel" aria-labelledby="tab-aoi" class="panel" hidden><div id="aoiHost"></div></div>
@@ -338,24 +343,26 @@
   </div>
 </nav>
 <script src="vendor/jszip.min.js?v=3.10.2"></script>
-<script src="js/sources.js?v=0.6.2-stg"></script>
-<script src="js/calc.js?v=0.6.2-stg"></script>
-<script src="js/model.js?v=0.6.2-stg"></script>
-<script src="js/trial.js?v=0.6.2-stg"></script>
-<script src="js/wizard.js?v=0.6.2-stg"></script>
-<script src="js/ledger.js?v=0.6.2-stg"></script>
-<script src="js/spec.js?v=0.6.2-stg"></script>
-<script src="js/zipper.js?v=0.6.2-stg"></script>
-<script src="js/db.js?v=0.6.2-stg"></script>
-<script src="js/draw.js?v=0.6.2-stg"></script>
-<script src="js/editor.js?v=0.6.2-stg"></script>
-<script src="js/calcview.js?v=0.6.2-stg"></script>
-<script src="js/goalview.js?v=0.6.2-stg"></script>
-<script src="js/trialview.js?v=0.6.2-stg"></script>
-<script src="js/ledgerview.js?v=0.6.2-stg"></script>
-<script src="js/artview.js?v=0.6.2-stg"></script>
-<script src="js/ghsync.js?v=0.6.2-stg"></script>
-<script src="js/syncview.js?v=0.6.2-stg"></script>
-<script src="js/app.js?v=0.6.2-stg"></script>
+<script src="js/sources.js?v=0.7.0-stg"></script>
+<script src="js/calc.js?v=0.7.0-stg"></script>
+<script src="js/model3d.js?v=0.7.0-stg"></script>
+<script src="js/model.js?v=0.7.0-stg"></script>
+<script src="js/trial.js?v=0.7.0-stg"></script>
+<script src="js/wizard.js?v=0.7.0-stg"></script>
+<script src="js/ledger.js?v=0.7.0-stg"></script>
+<script src="js/spec.js?v=0.7.0-stg"></script>
+<script src="js/zipper.js?v=0.7.0-stg"></script>
+<script src="js/db.js?v=0.7.0-stg"></script>
+<script src="js/draw.js?v=0.7.0-stg"></script>
+<script src="js/editor.js?v=0.7.0-stg"></script>
+<script src="js/calcview.js?v=0.7.0-stg"></script>
+<script src="js/goalview.js?v=0.7.0-stg"></script>
+<script src="js/trialview.js?v=0.7.0-stg"></script>
+<script src="js/ledgerview.js?v=0.7.0-stg"></script>
+<script src="js/artview.js?v=0.7.0-stg"></script>
+<script src="js/ghsync.js?v=0.7.0-stg"></script>
+<script src="js/syncview.js?v=0.7.0-stg"></script>
+<script src="js/model3dview.js?v=0.7.0-stg"></script>
+<script src="js/app.js?v=0.7.0-stg"></script>
 </body>
 </html>

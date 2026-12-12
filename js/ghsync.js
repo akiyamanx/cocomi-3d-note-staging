@@ -39,6 +39,14 @@
     return new TextDecoder('utf-8').decode(arr);
   }
 
+  function bytesToB64(bytes) {
+    var b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (typeof Buffer !== 'undefined' && typeof window === 'undefined') return Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString('base64');
+    var bin = '', CH = 0x8000;
+    for (var i = 0; i < b.length; i += CH) bin += String.fromCharCode.apply(null, b.subarray(i, i + CH));
+    return btoa(bin);
+  }
+
   // ---------- 入力の確認 ----------
   function validRepo(r) { return typeof r === 'string' && /^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(r.trim()); }
   // 合鍵の形だけ見る（中身は出さない）。fine-grained は github_pat_、classic は ghp_
@@ -265,6 +273,17 @@
       },
       putFile: function (path, text, sha, message) {
         var body = { message: message, content: utf8ToB64(text) };
+        if (sha) body.sha = sha;
+        return req('PUT', rp + '/contents/' + encPath(path), body, 'file').then(function (j) { return { sha: j && j.content && j.content.sha }; });
+      },
+      // v0.7.0: 3Dファイル用。1MB超では content が空なので、model3d.fetchBinary が Blob API（getBlob）に切りかえる
+      getMeta: function (path) { return req('GET', rp + '/contents/' + encPath(path), null, 'file'); },
+      getBlob: function (sha) {
+        if (!/^[0-9a-f]{40}$/i.test(String(sha))) return Promise.reject(SyncError('ファイルの印（sha）が正しくありません', 'input'));
+        return req('GET', rp + '/git/blobs/' + sha, null, 'file');
+      },
+      putBinary: function (path, bytes, sha, message) {
+        var body = { message: message, content: bytesToB64(bytes) };
         if (sha) body.sha = sha;
         return req('PUT', rp + '/contents/' + encPath(path), body, 'file').then(function (j) { return { sha: j && j.content && j.content.sha }; });
       },

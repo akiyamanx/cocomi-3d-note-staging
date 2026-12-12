@@ -192,6 +192,6 @@ test('コードの約束: 合鍵をログ・URLに出さない。SW は自分の
   assert.ok(sw.includes("'./js/ghsync.js'") && sw.includes("'./js/syncview.js'"));
   assert.ok(/if \(IS_STAGING\) return name\.indexOf\('c3dnote-stg-'\) === 0;/.test(sw), 'SW は c3dnote-stg- だけ消す');
   assert.ok(/request\.headers\.get\('Authorization'\)\) return false/.test(sw), 'Authorization つきは控えない');
-  assert.match(html, /connect-src 'self' https:\/\/api\.github\.com;/);
+  assert.match(html, /connect-src 'self' blob: https:\/\/api\.github\.com;/);   // v0.7.0: blob: は GLB の埋め込みテクスチャ（端末の中だけ）用。外への通信先は GitHub API だけのまま
   assert.match(html, /id="ghToken" type="password"/);
 });

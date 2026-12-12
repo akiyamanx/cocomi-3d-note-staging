@@ -56,7 +56,7 @@ async function run(browser, label, vp) {
   page.on('dialog', (d) => d.accept());
   await page.setViewport(vp);
   await page.goto(BASE + '?noopening=1', { waitUntil: 'networkidle0' });
-  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.6.2-stg'), '画面の版が v0.6.2-stg');
+  ok((await page.$eval('#verText', (e) => e.textContent)).includes('v0.7.0-stg'), '画面の版が v0.7.0-stg');
   await page.type('#newNoteName', '矢印のテスト（例）'); await page.click('#btnNewNote');
   await page.waitForSelector('#screenNote:not([hidden])');
   await page.click('#tab-dims'); await page.waitForSelector('#panelPhotos:not([hidden])');

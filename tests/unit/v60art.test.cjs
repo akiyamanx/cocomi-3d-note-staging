@@ -51,8 +51,8 @@ test('v4 互換: 古いノートも、合わせる・書く・読むが今まで
 
 // ---------- 向き・真似したい所 ----------
 test('向き: 8つだけ。知らない値は捨てる', () => {
-  assert.deepStrictEqual(M.PHOTO_VIEWS.map((v) => v[0]), ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso', 'concept']);
-  assert.deepStrictEqual(M.PHOTO_VIEWS.map((v) => v[1]), ['正面', 'うしろ', '左', '右', '上', '下', 'ななめ', 'イメージ画']);
+  assert.deepStrictEqual(M.PHOTO_VIEWS.map((v) => v[0]), ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso', 'concept', 'render', 'actual']);   // v0.7.0: 完成3Dイメージ・できた現物を足した
+  assert.deepStrictEqual(M.PHOTO_VIEWS.map((v) => v[1]), ['正面', 'うしろ', '左', '右', '上', '下', 'ななめ', 'イメージ画', '✨ 完成3Dイメージ', '📷 できた現物']);
   assert.strictEqual(M.photoExtras({ view: 'front' }).view, 'front');
   for (const bad of ['FRONT', 'side', '', null, 5, {}, ['front']]) assert.ok(!('view' in M.photoExtras({ view: bad })), String(bad));
 });

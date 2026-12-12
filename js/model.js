@@ -7,6 +7,7 @@
 })(typeof window !== 'undefined' ? window : this, function (C) {
   // schema 2: 計算(calc)・寸法の理由(reason)とばらつき(spread)を追加。schema 1 のノートはそのまま読めて、開くと自動で足される。
   // schema 3: 合格条件(brief)・寸法の出どころ(source)と変えてよさ(flex)・確かめるブロック(checks)・試作記録(prints)を追加。schema 1/2 のノートもそのまま読めて、開くと足りない欄が足される（消さない）。
+  var M3 = (typeof window !== 'undefined' && window.C3DModel3D) || (typeof require === 'function' ? require('./model3d.js') : null);   // v0.7.0: 3Dモデル（models3d）
   var SCHEMA_VERSION = 4;   // 4: 台帳（いきさつ・部品・つなぎ目・見た目・次にやること・状態）。中身は ledger.js がそろえる
   var ledgerMigrate = null;   // ledger.js が読み込まれると登録される（model は ledger に依存しない）
   function setLedgerMigrate(fn) { ledgerMigrate = typeof fn === 'function' ? fn : null; }
@@ -301,7 +302,7 @@
 
   // ---------- v0.6.0: 写真の向き・真似したい所・ピンと枠（すべて任意。なければ何も足さない） ----------
   // 古い schema 4 のノート（これらの欄がないもの）はそのまま読める・保存できる。欄は「選んだときだけ」できる。
-  var PHOTO_VIEWS = [['front', '正面'], ['back', 'うしろ'], ['left', '左'], ['right', '右'], ['top', '上'], ['bottom', '下'], ['iso', 'ななめ'], ['concept', 'イメージ画']];
+  var PHOTO_VIEWS = [['front', '正面'], ['back', 'うしろ'], ['left', '左'], ['right', '右'], ['top', '上'], ['bottom', '下'], ['iso', 'ななめ'], ['concept', 'イメージ画'], ['render', '✨ 完成3Dイメージ'], ['actual', '📷 できた現物']];
   var BORROWS = [['silhouette', '形・シルエット'], ['texture', '質感・表面'], ['color', '色・配色'], ['gimmick', 'しかけ・構造']];
   var BUILD_MODES = [['single', '1色で作る'], ['ams_color', 'AMSで色分け'], ['no_ams_snap', 'AMSなし（色ごとに分けてはめ合わせる）'],
     ['led_translucent', 'LEDで光らせる（半透明）'], ['layered_art', '重ねて絵のように（レイヤー）'], ['print_flat', '平らに印刷（板・レリーフ）']];
@@ -383,12 +384,14 @@
     if (b.length) o.borrow = b;
     var mk = normalizeMarks(p.marks, num(p.width, 0), num(p.height, 0));
     if (mk.length) o.marks = mk;
+    var rp = M3 ? M3.safeRepoPath(p.repoPath, 'image') : '';   // v0.7.0: 家族が台帳リポに置いた画像の場所（images/ か models/ の下だけ）
+    if (rp) o.repoPath = rp;
     return o;
   }
   // 写真に直接そろえて書く（足す・直すだけ。ない欄は作らない・空になった欄は消す）
   function applyPhotoExtras(p) {
     var o = photoExtras(p);
-    ['view', 'borrow', 'marks'].forEach(function (k) { if (o[k] === undefined) delete p[k]; else p[k] = o[k]; });
+    ['view', 'borrow', 'marks', 'repoPath'].forEach(function (k) { if (o[k] === undefined) delete p[k]; else p[k] = o[k]; });
     return p;
   }
   function addMark(photo, shape, x, y, extra) {
@@ -467,7 +470,7 @@
           memo: clampStr(d.memo, 500)
         };
       });
-      applyPhotoExtras(Object.assign(ph, { view: p.view, borrow: p.borrow, marks: p.marks }));   // v0.6.0: 向き・真似したい所・しるし（おかしいものは捨てる）
+      applyPhotoExtras(Object.assign(ph, { view: p.view, borrow: p.borrow, marks: p.marks, repoPath: p.repoPath }));   // v0.6.0: 向き・真似したい所・しるし（おかしいものは捨てる）
       return ph;
     });
     n.dimSeq = Math.max(maxNo, Math.floor(num(raw.dimSeq, 0)));
@@ -493,6 +496,7 @@
     n.revisions = Array.isArray(raw.revisions) ? raw.revisions.slice(0, 200) : [];
     ['decisions', 'parts', 'joints', 'look', 'lookOn', 'next', 'open', 'noJoints', 'openNone', 'status', 'coverId'].forEach(function (k) { if (raw[k] !== undefined) n[k] = raw[k]; });
     if (ledgerMigrate) ledgerMigrate(n);   // 台帳の項目は ledger.js で長さ・種類をそろえる（知らない項目は捨てる）
+    if (M3 && raw.models3d !== undefined) M3.applyToNote(n, raw.models3d);   // v0.7.0: 3Dモデル（あるときだけ）
     return n;
   }
 
@@ -501,7 +505,7 @@
     if (!n || typeof n !== 'object') return n;
     if (C) n.calc = C.sanitizeCalc(n.calc);
     (n.photos || []).forEach(function (p) {
-      if (p && typeof p === 'object' && (p.view !== undefined || p.borrow !== undefined || p.marks !== undefined)) applyPhotoExtras(p);   // v0.6.0: ない欄は作らない
+      if (p && typeof p === 'object' && (p.view !== undefined || p.borrow !== undefined || p.marks !== undefined || p.repoPath !== undefined)) applyPhotoExtras(p);   // v0.6.0: ない欄は作らない
       (p.dims || []).forEach(function (d) {
         if (d.reason === undefined) d.reason = '';
         if (d.spread === undefined) d.spread = null;
@@ -513,6 +517,7 @@
     n.prints = normalizePrints(n.prints);
     if (!Array.isArray(n.revisions)) n.revisions = [];
     if (ledgerMigrate) ledgerMigrate(n);   // schema 3 → 4: 台帳の項目を足す（消さない）
+    if (M3 && n.models3d !== undefined) M3.applyToNote(n, n.models3d);   // v0.7.0: 3Dモデル（ない欄は作らない）
     if (!(Number(n.schema_version) >= SCHEMA_VERSION)) n.schema_version = SCHEMA_VERSION;
     return n;
   }

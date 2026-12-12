@@ -381,6 +381,12 @@
       plan.brief = nb; C.push('合格条件を書く' + (M.briefIsEmpty(note.brief) ? '' : '（今の合格条件に足す）'));
     }
     if (data.status !== undefined) { var stv = data.status === 'auto' || data.status === '' ? '' : oneOf(data.status, STATUSES, null); if (stv != null) { plan.status = stv; C.push('状態を「' + (stv ? statusLabel(stv) : '自動') + '」にする'); } }
+    var M3 = (typeof window !== 'undefined' && window.C3DModel3D) || (typeof require === 'function' ? require('./model3d.js') : null);
+    if (M3 && Array.isArray(data.models3d)) {   // v0.7.0: 家族が台帳リポの models/ に置いた3Dモデル（場所だけ。中身はアプリが取りに行く）
+      var m3 = M3.normalizeModels(data.models3d.map(function (x) { return x && typeof x === 'object' ? Object.assign({}, x, { localBlobKey: undefined }) : x; })).filter(function (x) { return x.repoPath; });
+      if (m3.length < data.models3d.length) res.warnings.push('3Dモデルのうち ' + (data.models3d.length - m3.length) + '件は、場所（models/ の下の .glb / .stl）が正しくないので入れません');
+      if (m3.length) { plan.models3d = m3; C.push('3Dモデルを足す（' + m3.map(function (x) { return x.title; }).join('・') + '）'); }
+    }
     if (!C.length) { res.error = '取り込めることが見つかりませんでした' + (res.warnings.length ? '（' + res.warnings[0] + '）' : ''); return res; }
     res.ok = true; res.plan = plan;
     return res;
@@ -437,6 +443,10 @@
     var sd = plan.sender;
     note.decisions.push(normDecision({ at: now, who: sd && sd !== 'unknown' ? sd : 'aoi', kind: 'memo',
       text: (sd ? senderLabel(sd) + 'の' : '葵からの') + '取り込み文を取り込んだ（' + planCount(plan) + '）' }));
+    if (plan.models3d && plan.models3d.length) {
+      var M3b = (typeof window !== 'undefined' && window.C3DModel3D) || (typeof require === 'function' ? require('./model3d.js') : null);
+      if (M3b) { var merged = M3b.mergeModels(note.models3d, plan.models3d); if (merged.length) note.models3d = merged; }
+    }
     return note;
   }
   function planCount(plan) {
@@ -450,6 +460,7 @@
     if (plan.next) a.push('次にやること');
     if (plan.look) a.push('見た目');
     if (plan.brief) a.push('合格条件');
+    if (plan.models3d && plan.models3d.length) a.push('3Dモデル' + plan.models3d.length);
     return a.join('・') || '変更なし';
   }
   var IMPORT_EXAMPLE = JSON.stringify({

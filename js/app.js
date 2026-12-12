@@ -6,8 +6,8 @@
   var Z = window.C3DZipper, DB = window.C3DDB, DR = window.C3DDraw, ED = window.C3DEditor, ART = window.C3DArtView;
   var C = window.C3DCalc, CV = window.C3DCalcView, T = window.C3DTrial, GV = window.C3DGoalView, TV = window.C3DTrialView;
   var L = window.C3DLedger, LV = window.C3DLedgerView;
-  var TABS = ['top', 'log', 'goal', 'parts', 'dims', 'checks', 'trial', 'compare', 'calc', 'gallery', 'spec', 'aoi'];
-  var PANELS = { top: 'panelTop', log: 'panelLog', goal: 'panelGoal', parts: 'panelParts', dims: 'panelPhotos', checks: 'panelChecks', trial: 'panelTrial', compare: 'panelCompare', calc: 'panelCalc', gallery: 'panelGallery', spec: 'panelSpec', aoi: 'panelAoi' };
+  var TABS = ['top', 'log', 'goal', 'parts', 'dims', 'checks', 'trial', 'compare', 'calc', 'gallery', 'model3d', 'spec', 'aoi'];
+  var PANELS = { top: 'panelTop', log: 'panelLog', goal: 'panelGoal', parts: 'panelParts', dims: 'panelPhotos', checks: 'panelChecks', trial: 'panelTrial', compare: 'panelCompare', calc: 'panelCalc', gallery: 'panelGallery', model3d: 'panelModel3d', spec: 'panelSpec', aoi: 'panelAoi' };
   var OLD_TABS = { photos: 'dims', wizard: 'top' };   // 古いブックマーク（v0.3.0 までのタブ名）
   var MAX_SIDE = 1600, JPEG_Q = 0.82;   // 写真は長いほう1600px・約0.3MBに小さくして保存（アキヤさんと決めた）
   var MIG_KEY = 'c3d.migbackup.v3' + ((window.C3DProfile && window.C3DProfile.staging) ? '_stg' : '');
@@ -35,7 +35,8 @@
     openPrint: function (no) { TV.select(no); goTab('trial'); },
     addNotePhotos: function (files) { addPhotos(files, function () { setTab(st.tab); }); },
     replaceNote: function (obj) { var n = M.migrateNote(obj); n.updatedAt = new Date().toISOString(); st.note = n; return DB.putNote(n).then(function () { refreshHead(); }); },
-    refreshHead: function () { refreshHead(); }
+    refreshHead: function () { refreshHead(); },
+    removePhoto: function (p) { removePhoto(p); }   // v0.7.0: 完成イメージ・現物の写真を消す（確認は呼ぶ側）
   };
   // 写真のURL（画面を切りかえるときに clearUrls でまとめて片づける）
   function photoUrl(id) {
@@ -123,6 +124,7 @@
 
   // ---------- ホーム ----------
   function showScreen(id) {
+    if (id !== 'screenNote' && window.C3DModel3DView) window.C3DModel3DView.leave();   // v0.7.0: 3Dの形を片づける
     ['screenHome', 'screenNote', 'screenEditor', 'screenSettings', 'screenInbox'].forEach(function (s) { $(s).hidden = s !== id; });
     $('bottomNav').hidden = id === 'screenEditor';
     var cur = id === 'screenHome' ? 'list' : (id === 'screenSettings' || id === 'screenInbox' ? 'set' : (id === 'screenNote' ? (st.tab === 'gallery' ? 'photos' : 'proj') : ''));
@@ -170,7 +172,7 @@
       showScreen('screenInbox'); if (window.C3DSyncView) window.C3DSyncView.renderInbox(true);
       return;
     }
-    var m = /^#note\/([^/]+)(?:\/([a-z]+))?$/.exec(h);
+    var m = /^#note\/([^/]+)(?:\/([a-z0-9]+))?$/.exec(h);   // v0.7.0: タブ名 model3d（数字入り）
     if (!m) {
       flush(); st.note = null; ED.close(); dropImgCache(); closeSheet();
       showScreen('screenHome'); renderHome();
@@ -193,6 +195,7 @@
     });
   }
   function setTab(tab) {
+    if (window.C3DModel3DView && (st.tab === 'model3d' || tab === 'model3d')) window.C3DModel3DView.leave();
     st.tab = tab;
     clearUrls();
     TABS.forEach(function (t) {
@@ -210,6 +213,7 @@
     if (tab === 'compare') TV.renderCompare(api);
     if (tab === 'calc') renderCalc();
     if (tab === 'gallery') LV.renderGallery(api);
+    if (tab === 'model3d' && window.C3DModel3DView) window.C3DModel3DView.render(api);
     if (tab === 'spec') renderSpec();
     if (tab === 'aoi') LV.renderAoi(api);
     refreshHead();
@@ -287,6 +291,14 @@
       card.appendChild(row);
     });
     box.appendChild(card);
+  }
+  function removePhoto(p) {
+    var n = st.note; if (!n) return;
+    n.photos = n.photos.filter(function (x) { return x.id !== p.id; });
+    W.pruneDims(n.answers, M.allDims(n).map(function (x) { return x.dim.no; }));
+    DB.deletePhoto(p.id).catch(function () {});
+    if (st.imgs[p.id]) { URL.revokeObjectURL(st.imgs[p.id].url); delete st.imgs[p.id]; }
+    touch();
   }
   function deletePhoto(p) {
     if (!confirm('この写真と、写真に書いた寸法（' + (p.dims || []).length + 'か所）を削除します。よろしいですか？')) return;
