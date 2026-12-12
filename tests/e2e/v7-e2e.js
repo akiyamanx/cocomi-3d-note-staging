@@ -130,6 +130,12 @@ async function cur(page) { return page.evaluate(() => JSON.parse(JSON.stringify(
   await p.waitForFunction(() => document.querySelectorAll('#m3dChips [data-model]').length === 1, { timeout: 10000 });
   vi = await waitModel(p, (i) => i.format === 'stl' && Math.abs(i.size.x - 40) < 0.01);
   ok(vi && vi.painted > 300 && vi.triangles === 12, 'STL を描いた（三角形 ' + (vi && vi.triangles) + '・画素 ' + (vi && vi.painted) + '）');
+  const dark = await p.evaluate(() => {
+    const c = document.querySelector('#m3dStage canvas'); window.C3DModel3DView.viewerInfo();
+    const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const x = t.getContext('2d'); x.drawImage(c, 0, 0);
+    const d = x.getImageData(0, 0, t.width, t.height).data; let m = 0, k = 0; for (let i = 0; i < d.length; i += 16) { const diff = Math.abs(d[i] - 0xee) + Math.abs(d[i + 1] - 0xf4) + Math.abs(d[i + 2] - 0xf6); if (diff > 40) { m++; if (d[i] + d[i + 1] + d[i + 2] < 90) k++; } } return m ? k / m : 1;
+  });
+  ok(dark < 0.2, 'STL（法線が 0 のファイル）でも真っ黒にならず陰影が出る（暗い画素 ' + Math.round(dark * 100) + '%）');
   ok(/幅 40 × 奥行 30 × 高さ 12 mm/.test(await sizeText(p)), 'STL の寸法（Z が上 → 高さ 12mm）: ' + (await sizeText(p)).slice(0, 40));
   let n = await cur(p);
   ok(n.models3d && n.models3d.length === 1 && n.models3d[0].format === 'stl' && n.models3d[0].localBlobKey === n.models3d[0].id && !n.models3d[0].repoPath, 'ノートに models3d（場所はまだ無い・中身は端末）');

@@ -108,7 +108,7 @@ function parseStl(buf) {
   const geo = new T.STLLoader().parse(buf);
   if (!geo || !geo.attributes || !geo.attributes.position || !geo.attributes.position.count) throw err('STLの中に面がありません', 'parse');
   geo.rotateX(-Math.PI / 2);   // STL（3Dプリンター）は Z が上。画面（three.js）は Y が上なので起こす
-  if (!geo.attributes.normal) geo.computeVertexNormals();
+  geo.computeVertexNormals();   // ファイルの法線は 0 や向きちがいのことがある（真っ黒になる）ので、いつも形から計算し直す
   const mat = new T.MeshStandardMaterial({ color: geo.hasColors ? 0xffffff : 0xa9b6c6, roughness: 0.72, metalness: 0.0, vertexColors: !!geo.hasColors, side: T.DoubleSide });
   const g = new T.Group(); g.add(new T.Mesh(geo, mat));
   return g;
