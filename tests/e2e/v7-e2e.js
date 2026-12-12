@@ -225,6 +225,8 @@ async function cur(page) { return page.evaluate(() => JSON.parse(JSON.stringify(
   const lb = await p.$eval('#m3dLightbox img', (e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; });
   ok(lb.w > 300, 'タップで大きく表示（幅 ' + Math.round(lb.w) + 'px）');
   ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'm3dLbClose'), '拡大のとき「✕ とじる」にフォーカス');
+  ok(await p.evaluate(() => { const b = document.getElementById('m3dLbClose').getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!e && !!e.closest('#m3dLbClose'); }), '「✕ とじる」が帯やメニューに隠れず押せる');
+  ok(await p.evaluate(() => { const e = document.elementFromPoint(innerWidth / 2, innerHeight - 20); return !!e && !!e.closest('#m3dLightbox'); }), '拡大の画面が下のメニューより上に出る');
   await shot(p, 'v7-phone-390-lightbox');
   await p.keyboard.press('Escape'); await sleep(200);
   ok(!(await p.$('#m3dLightbox')), 'Esc でとじる');
