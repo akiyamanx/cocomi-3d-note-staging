@@ -287,7 +287,10 @@
         snag: clampStr(f.snag, 200), memo: clampStr(f.memo != null ? f.memo : x.memo, 600)
       },
       photos: (Array.isArray(x.photos) ? x.photos : []).slice(0, 12).filter(function (p) { return p && typeof p.id === 'string' && /^[\w-]{1,80}$/.test(p.id); }).map(function (p) {
-        return { id: p.id, mime: /^image\/(jpeg|png|webp)$/.test(p.mime) ? p.mime : 'image/jpeg', width: Math.max(0, num(p.width, 0)), height: Math.max(0, num(p.height, 0)), caption: clampStr(p.caption, 100), addedAt: clampStr(p.addedAt, 40) };
+        var o = { id: p.id, mime: /^image\/(jpeg|png|webp)$/.test(p.mime) ? p.mime : 'image/jpeg', width: Math.max(0, num(p.width, 0)), height: Math.max(0, num(p.height, 0)), caption: clampStr(p.caption, 100), addedAt: clampStr(p.addedAt, 40) };
+        var rp = M3 ? M3.safeRepoPath(p.repoPath, 'image') : '';   // v0.7.1: 試作の写真も置き場の場所を持てる
+        if (rp) o.repoPath = rp;
+        return o;
       }),
       edits: (Array.isArray(x.edits) ? x.edits : []).slice(-50).map(function (e) { e = e || {}; return { at: clampStr(e.at, 40), what: clampStr(e.what, 200) }; })
     };

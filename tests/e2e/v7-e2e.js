@@ -1,4 +1,4 @@
-// e2e v0.7.0: 🧊 3D・完成イメージ・できた現物。実際の .stl / .glb を WebGL で描く・寸法・視点・線だけ・完成イメージと現物の写真（拡大・メモ・削除）・
+// e2e v0.7.1: 🧊 3D・完成イメージ・できた現物。実際の .stl / .glb を WebGL で描く・寸法・視点・線だけ・完成イメージと現物の写真（拡大・メモ・削除）・
 // にせの GitHub への3Dの保存（PUT）と、別の端末での取り出し（1MB超は Git Blob API）。スマホ幅390（スマホ役）とPC幅1280（Surface役）。
 // 使い方: NODE_PATH=... BASE=http://127.0.0.1:18931/cocomi-3d-note-staging/ node tests/e2e/v7-e2e.js [shotsDir]
 // 本物の GitHub・本物の合鍵は使わない。サイコロの実データ（/workspace/dice_design/print_files_2p6/dice_A_body.stl）があれば、それも読む（リポには入れない）。
@@ -101,7 +101,7 @@ async function cur(page) { return page.evaluate(() => JSON.parse(JSON.stringify(
   // ===== スマホ役（390px） =====
   const ph = await device(browser, 'phone', { width: 390, height: 844, deviceScaleFactor: 2 });
   const p = ph.page;
-  ok((await p.$eval('#verText', (e) => e.textContent)).includes('v0.7.0-stg'), '画面の版が v0.7.0-stg');
+  ok((await p.$eval('#verText', (e) => e.textContent)).includes('v0.7.1-stg'), '画面の版が v0.7.1-stg');
   ok(await p.evaluate(() => !window.C3DModel3DView.viewerInfo()), 'ふだんは three.js を読み込まない（起動を重くしない）');
   ok(!(await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /three-viewer/.test(r.name)))), '起動時に vendor/three を取りに行かない');
   await p.type('#newNoteName', 'サイコロ 3D'); await p.click('#btnNewNote');

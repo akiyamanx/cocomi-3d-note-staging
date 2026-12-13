@@ -107,9 +107,11 @@
     if (!connected()) { if (!quiet) toast('先に合鍵を入れてね'); return Promise.resolve(null); }
     return lock(function () {
       setStatus(upload ? 'GitHubに保存しています…' : 'GitHubから読み込んでいます…');
-      var up = null;
+      var up = null, upP = null;
       return flushApp().then(function () {
         return upload ? uploadModels().then(function (u) { up = u; }) : null;
+      }).then(function () {
+        return upload ? uploadPhotos().then(function (u) { upP = u; }) : null;
       }).then(function () {
         return S.syncData(client(), localData, jGet(K.bases, {}), { upload: upload, message: '台帳を保存（' + P.appName + ' ' + P.version + '）' });
       }).then(function (r) {
@@ -120,7 +122,7 @@
         }
         if (r.wrote) jSet(K.copies, []);
         return applyLocal(r.data).then(function (changed) {
-          lsSet(K.dirty, r.needsUpload ? '1' : null);
+          lsSet(K.dirty, (r.needsUpload || (upP && upP.remaining)) ? '1' : null);
           st.lastPullAt = Date.now();
           var parts = [];
           parts.push(upload ? (r.wrote ? 'GitHubに保存しました' : 'GitHubと同じでした（保存することはありませんでした）') : 'GitHubから読み込みました');
@@ -128,10 +130,14 @@
           if (r.conflicts.length) parts.push('⚠ ほかの端末の変更とぶつかった件が ' + r.conflicts.length + '件（新しい方を使い、古い方は「ぶつかった時の控え」に残しました）');
           if (up && up.changed.length) parts.push('3Dモデル ' + up.changed.length + '件をGitHubに送りました');
           if (up && up.errors.length) parts.push('⚠ ' + up.errors[0] + (up.errors.length > 1 ? '（ほか' + (up.errors.length - 1) + '件）' : ''));
+          if (upP && upP.changed.length) parts.push('写真 ' + upP.changed.length + '枚をGitHubに送りました');
+          if (upP && upP.errors.length) parts.push('⚠ ' + upP.errors[0] + (upP.errors.length > 1 ? '（ほか' + (upP.errors.length - 1) + '件）' : ''));
+          if (upP && upP.remaining) parts.push('あと ' + upP.remaining + '枚の写真は、次の「GitHubに保存」で送ります');
           if (r.tries > 1) parts.push('（先に保存されていたので、読み直して合わせました）');
           saveLast(true, parts.join('・'), { notes: r.data.notes.length });
           if (!quiet || changed || r.conflicts.length) toast(parts[0] + (changed ? '（' + changed + '件 入れかわり）' : ''));
           if (changed && st.hooks.onDataChanged) st.hooks.onDataChanged();
+          setTimeout(prefetchPhotos, 300);   // 別の端末の写真を、あとから静かに取っておく
           return r;
         });
       });
@@ -162,6 +168,87 @@
         return seq.then(function () { internal--; return res; }, function (e) { internal--; throw e; });
       });
     });
+  }
+  // v0.7.1: 写真の画像本体を置き場に送る（3Dと同じ。送れた分だけ repoPath を書く）
+  function uploadPhotos() {
+    var M3 = window.C3DModel3D; if (!M3) return Promise.resolve(null);
+    return DB.listNotes().then(function (notes) {
+      if (!notes.some(function (n) { return M3.photosToUpload(n).length; })) return null;
+      setStatus('写真を GitHub に送っています…');
+      var getBytes = function (id) { return rawGetPhoto.call(DB, id).then(function (b) { return b ? b.arrayBuffer().then(function (x) { return new Uint8Array(x); }) : null; }); };
+      return M3.uploadPendingPhotos(client(), notes, getBytes, { app: P.appName + ' ' + P.version }).then(function (res) {
+        if (!res.changed.length) return res;
+        var now = new Date().toISOString(), seq = Promise.resolve(), cur = window.C3DApp && window.C3DApp.current();
+        function setPath(n, ch) { M3.notePhotos(n).forEach(function (p) { if (p.id === ch.photoId && !p.repoPath) p.repoPath = ch.repoPath; }); }
+        internal++;
+        notes.forEach(function (n) {
+          var chs = res.changed.filter(function (ch) { return ch.noteId === n.id; }); if (!chs.length) return;
+          chs.forEach(function (ch) { setPath(n, ch); }); n.updatedAt = now;
+          if (cur && cur.id === n.id) { chs.forEach(function (ch) { setPath(cur, ch); }); cur.updatedAt = now; }
+          seq = seq.then(function () { return DB.putNote(n); });
+        });
+        return seq.then(function () { internal--; return res; }, function (e) { internal--; throw e; });
+      });
+    });
+  }
+
+  // ---------- 写真の取り出し（別の端末で） ----------
+  // 画像が端末になくて、ノートに repoPath があるときだけ、置き場から取ってきて端末に控える。
+  // DB.getPhoto の入口で一括して行うので、「3D・完成」「写真」「寸法の編集」「ZIP」どこから見ても同じように出る。
+  var rawGetPhoto = DB.getPhoto, rawListNotes = DB.listNotes;
+  var ph = { map: null, mapAt: 0, inflight: {}, failed: {}, active: 0, queue: [], told: { busy: 0, offline: 0, fail: 0 } };
+  function photoPathOf(id) {
+    function find(map) { return map[id] || ''; }
+    if (ph.map && Date.now() - ph.mapAt < 2000) { var f = find(ph.map); if (f) return Promise.resolve(f); }
+    return rawListNotes.call(DB).then(function (notes) {
+      var m = {}, M3 = window.C3DModel3D;
+      notes.forEach(function (n) { M3.notePhotos(n).forEach(function (p) { if (p.repoPath && S.validId(p.id)) m[p.id] = p.repoPath; }); });
+      ph.map = m; ph.mapAt = Date.now(); return find(m);
+    }).catch(function () { return ''; });
+  }
+  function tellOnce(key, msg, gap) { var t = Date.now(); if (t - ph.told[key] > (gap || 20000)) { ph.told[key] = t; toast(msg); } }
+  function pump() {
+    while (ph.active < 3 && ph.queue.length) {
+      var job = ph.queue.shift(); ph.active++;
+      (function (j) {
+        window.C3DModel3D.fetchBinary(client(), j.path, 'image').then(function (r) {
+          var blob = new Blob([r.bytes], { type: window.C3DModel3D.imageMime(r.bytes) });
+          return DB.putPhoto(j.id, blob).then(function () { return blob; });
+        }).then(function (blob) { delete ph.failed[j.id]; j.resolve(blob); }, function (e) {
+          ph.failed[j.id] = Date.now();
+          tellOnce('fail', '写真をGitHubから取れませんでした（' + (e && e.message || e) + '）。ネットを確かめてね', 15000);
+          j.resolve(null);
+        }).then(function () { ph.active--; pump(); });
+      })(job);
+    }
+  }
+  function fetchPhoto(id, path) {
+    if (ph.inflight[id]) return ph.inflight[id];
+    var p = new Promise(function (resolve) { ph.queue.push({ id: id, path: path, resolve: resolve }); tellOnce('busy', '写真をGitHubから取ってきています…（取れたものから出ます）', 8000); pump(); });
+    ph.inflight[id] = p; p.then(function () { delete ph.inflight[id]; });
+    return p;
+  }
+  DB.getPhoto = function (id) {
+    return rawGetPhoto.call(DB, id).then(function (b) {
+      if (b) return b;
+      if (ph.failed[id] && Date.now() - ph.failed[id] < 30000) return null;
+      return photoPathOf(id).then(function (path) {
+        if (!path) return null;
+        if (!connected()) { tellOnce('offline', 'この写真はGitHubの置き場にあります。「せってい」でGitHubにつなぐと見られます', 30000); return null; }
+        return fetchPhoto(id, path);
+      });
+    });
+  };
+  // 読み込んだあと、まだ端末にない写真を先に取っておく（ネットがなくても見られるように）。1回 60枚まで
+  function prefetchPhotos() {
+    if (!connected()) return Promise.resolve(0);
+    return rawListNotes.call(DB).then(function (notes) {
+      var M3 = window.C3DModel3D, todo = [];
+      notes.forEach(function (n) { M3.notePhotos(n).forEach(function (p) { if (p.repoPath && S.validId(p.id)) todo.push(p.id); }); });
+      var got = 0, seq = Promise.resolve();
+      todo.slice(0, 60).forEach(function (id) { seq = seq.then(function () { return rawGetPhoto.call(DB, id); }).then(function (b) { if (b) return; return DB.getPhoto(id).then(function (x) { if (x) got++; }); }); });
+      return seq.then(function () { return got; });
+    }).catch(function () { return 0; });
   }
   function fetchRepoBinary(path, kind) {
     if (!connected()) return Promise.reject(new Error('先に「せってい」でGitHubにつないでね'));

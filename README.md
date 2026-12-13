@@ -121,3 +121,8 @@ NODE_PATH=<node_modules> BASE=... node tests/e2e/shots-e2e.js <出力先>   # �
 - GitHub: 「⬆️ GitHubに保存」で、まだ置き場にない3Dを先に送り（PUT contents）、送れた分だけ repoPath を書く。取り出しは Contents API、1MB超（content が空）は Git Blob API。
 - three.js r187 は vendor/three/three-viewer.min.js に必要な分だけ同梱（CDN なし・3Dの欄を開いたときだけ import()）。作り直し: tools/build-three.sh。テスト用の3Dファイル: tools/make-test-models.cjs。
 - 家族向けの手順の下書き: docs/family-guide.md（台帳リポへの反映はアキヤのOK後）。
+
+## v0.7.1-stg: 写真の画像本体も GitHub へ（Surface でも見える）
+- 「⬆️ GitHubに保存」で、まだ置き場にない写真（参照写真・完成イメージ・できた現物・試作の写真ぜんぶ）を images/<noteId>/<photoId>.<jpg|png|webp> に送り、送れた分だけ photo.repoPath を書く（1枚 5MB まで・1回 40枚まで・二重には送らない・失敗した写真には repoPath を書かない）。notes/data.json に画像は入らない。
+- 別の端末では、読み込み後に静かに先取りし、見たときにも足りなければ DB.getPhoto の入口（js/syncview.js）で取ってきて IndexedDB に控える（1MB超は Git Blob API）。「3D・完成」「寸法」「写真」「編集画面」「ZIP」どこでも同じ。つないでいない・ネットなしのときは日本語で案内。アプリで写真を消しても置き場のファイルは消さない。
+- テスト: tests/unit/v71photos.test.cjs / tests/e2e/v71-e2e.js

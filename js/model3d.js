@@ -241,6 +241,64 @@
     return seq.then(function () { return { changed: changed, errors: errors, skipped: skipped }; });
   }
 
+  // ---------- v0.7.1: 写真の画像本体を置き場（images/<noteId>/<photoId>.<jpg|png|webp>）に置く ----------
+  var PHOTO_MAX_BYTES = 5 * 1024 * 1024;   // 1枚これより大きい写真は送らない（アプリが縮小するので、ふつうは0.3MB前後）
+  var PHOTO_BATCH = 40;                    // 1回の保存で送る枚数の上限（のこりは次の保存で）
+  var EXT_OF = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  // ノートの写真ぜんぶ（設計の元の写真 + 試作の記録の写真）。中身そのものを返す（repoPath を書くため）
+  function notePhotos(note) {
+    var out = [];
+    if (!note) return out;
+    (Array.isArray(note.photos) ? note.photos : []).forEach(function (p) { if (p && typeof p === 'object') out.push(p); });
+    (Array.isArray(note.prints) ? note.prints : []).forEach(function (pr) { (pr && Array.isArray(pr.photos) ? pr.photos : []).forEach(function (p) { if (p && typeof p === 'object') out.push(p); }); });
+    return out;
+  }
+  function photoRepoPath(noteId, photoId, mime) {
+    var ext = EXT_OF[mime] || (/^(jpg|png|webp)$/.test(mime) ? mime : '');
+    if (!validId(noteId) || !validId(photoId) || !ext) return '';
+    return safeRepoPath('images/' + noteId + '/' + photoId + '.' + ext, 'image');
+  }
+  // 送る必要がある写真: 場所（repoPath）がまだなくて、id が正しいもの
+  function photosToUpload(note) { return notePhotos(note).filter(function (p) { return validId(p.id) && !p.repoPath; }); }
+  // 同じ名前がすでにあるとき: 中身が同じならそれを使う。ちがうなら上書きしない
+  function putOrReuse(client, path, bytes, msg) {
+    return client.putBinary(path, bytes, null, msg).then(function () { return true; }, function (e) {
+      if (e && e.code !== 'conflict') throw e;
+      return Promise.all([client.getMeta(path), gitBlobSha(bytes)]).then(function (r) {
+        if (r[0] && r[1] && r[0].sha === r[1]) return true;
+        throw new Error('同じ名前のちがうファイルが置き場にあります');
+      });
+    });
+  }
+  // notes の写真のうち、置き場にまだない分を送る。送れた分だけ { noteId, photoId, repoPath } を返す（ノートは書きかえない）。
+  // getBytes(photoId) → Uint8Array | null（この端末に画像がなければ null）
+  function uploadPendingPhotos(client, notes, getBytes, opts) {
+    opts = opts || {};
+    var max = opts.max || PHOTO_BATCH, todo = [];
+    (notes || []).forEach(function (n) { if (n && validId(n.id)) photosToUpload(n).forEach(function (p) { todo.push({ n: n, p: p }); }); });
+    var res = { changed: [], errors: [], skipped: 0, remaining: Math.max(0, todo.length - max), tooBig: 0 }, seq = Promise.resolve(), stop = false;
+    todo.slice(0, max).forEach(function (t, i) {
+      seq = seq.then(function () {
+        if (stop) { res.remaining++; return; }
+        return getBytes(t.p.id).then(function (bytes) {
+          if (!bytes || !bytes.length) { res.skipped++; return; }
+          if (bytes.length > PHOTO_MAX_BYTES) { res.tooBig++; return; }
+          var mime = imageMime(bytes), path = photoRepoPath(t.n.id, t.p.id, mime);
+          if (!path) { res.errors.push('写真 ' + (i + 1) + ' 枚目は PNG・JPEG・WebP ではないので送りませんでした'); return; }
+          return putOrReuse(client, path, bytes, '写真を追加: ' + path + (opts.app ? '（' + opts.app + '）' : '')).then(function () { res.changed.push({ noteId: t.n.id, photoId: t.p.id, repoPath: path }); });
+        }).catch(function (e) {
+          var code = e && e.code;
+          if (code === 'auth' || code === 'perm' || code === 'offline' || code === 'rate' || code === 'server') { stop = true; res.remaining++; res.errors.push('写真をGitHubに送れませんでした（' + (e && e.message || e) + '）。写真はこの端末に残っています'); return; }
+          res.errors.push('写真を1枚GitHubに送れませんでした（' + (e && e.message || e) + '）。この端末には残っています');
+        });
+      });
+    });
+    return seq.then(function () {
+      if (res.tooBig) res.errors.push('大きすぎる写真が ' + res.tooBig + '枚あります（1枚 ' + formatBytes(PHOTO_MAX_BYTES) + 'まで）。GitHubには送らず、この端末にだけ残します');
+      return res;
+    });
+  }
+
   // ---------- お試しのサイコロ（ノートには入れない。ビューアーを試すだけ） ----------
   // 角の丸い 20mm の立方体に、1〜6 の目（くぼみ）をつけた binary STL を作る
   function sampleDiceStl(N) {
@@ -291,6 +349,7 @@
     detectFormat: detectFormat, formatBytes: formatBytes, imageMime: imageMime,
     newModel: newModel, normalizeModel: normalizeModel, normalizeModels: normalizeModels, models: models, applyToNote: applyToNote, mergeModels: mergeModels,
     blobKey: blobKey, syncState: syncState, sizeText: sizeText, bytesToB64: bytesToB64, b64ToBytes: b64ToBytes,
+    PHOTO_MAX_BYTES: PHOTO_MAX_BYTES, PHOTO_BATCH: PHOTO_BATCH, notePhotos: notePhotos, photoRepoPath: photoRepoPath, photosToUpload: photosToUpload, uploadPendingPhotos: uploadPendingPhotos,
     fetchBinary: fetchBinary, gitBlobSha: gitBlobSha, uploadPending: uploadPending, sampleDiceStl: sampleDiceStl
   };
 });

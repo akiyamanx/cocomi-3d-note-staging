@@ -241,7 +241,7 @@
     photoBlob(p).then(function (blob) {
       if (tok !== V.token) return;
       if (blob) { var u = URL.createObjectURL(blob); V.urls = (V.urls || []).concat(u); img.src = u; }
-      else { b.appendChild(el('span', 'm3d-noimg', p.repoPath ? '☁️ GitHubにあります（つなぐと出ます）' : 'この端末には画像がありません')); }
+      else { b.appendChild(el('span', 'm3d-noimg', p.repoPath ? (sync() && sync().connected() ? '☁️ GitHubから取れませんでした' : '☁️ GitHubにあります（「せってい」でつなぐと出ます）') : 'この端末には画像がありません')); }
     });
     b.addEventListener('click', function () { openLightbox(p, k.label + ' ' + (i + 1) + '枚目'); });
     li.appendChild(b);
@@ -259,14 +259,7 @@
   }
   // 端末にあればそれ、なければ（家族が置き場に入れた画像で、つないであれば）GitHubから取ってきて控えを残す
   function photoBlob(p) {
-    return DB.getPhoto(p.id).then(function (b) {
-      if (b || !p.repoPath) return b;
-      var sv = sync(); if (!sv || !sv.connected()) return null;
-      return sv.fetchRepoBinary(p.repoPath, 'image').then(function (r) {
-        var blob = new Blob([r.bytes], { type: M3.imageMime(r.bytes) });
-        return DB.putPhoto(p.id, blob).then(function () { return blob; });
-      }).catch(function () { return null; });
-    });
+    return DB.getPhoto(p.id);   // v0.7.1: 端末になければ、置き場から取ってくる所は DB.getPhoto（syncview.js）がやる
   }
   function addViewPhotos(api, files, view) {
     var n = api.note(); if (!n || !files || !files.length) return Promise.resolve();
